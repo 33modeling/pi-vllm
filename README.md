@@ -1,6 +1,6 @@
 # pi-vllm — 인터넷 끊긴 H100 노드에서 vLLM 서빙 + pi 에이전트
 
-## v1.4.8
+## v1.4.9
 
 group-volume 에 있는 모델을 vLLM 으로 GPU 에 올리고, pi 코딩 에이전트가 그 모델을 쓰게 하는 묶음.
 인터넷이 없어도 된다(pi 는 Node 없이 도는 리눅스 실행 파일을 넣어 둠, 모든 프로그램은 오프라인 모드).
@@ -30,11 +30,16 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 
 `data/` 의 decision 세트 하나(휴대폰 비서 에뮬레이터 실행 기록(가짜 샘플 데이터)에서 뽑은 D1 길 고르기·D2 단계 관문·D3 등록 판정, 약 1MB, 함께 들어 있음 — 받을 것 없음)로
 `gemma-3-4b-it` 을 LoRA 학습한다. 에포크마다 val 정답률을 재고, 끝나면 val 최고 에포크로 test 를 한 번 잰다. 비교 대상은 지금 규칙(하한선)과 학습 전 모델(0에포크).
-기본 1만 에포크라 사실상 `./run_train.sh --stop` 으로 멈출 때까지 계속 돈다(짧게 돌리려면 `--epochs 10`). val 최고 기록이 바뀔 때마다 그 에포크의 test 와 `summary.json`·`lora_best.pt` 를 써 두므로 언제 멈춰도 결과가 남는다. 학습 줄이 341개뿐이라 정답률은 보통 수십 에포크 안에 더 오르지 않는다 — 그 뒤는 같은 데이터를 반복할 뿐이다. 시간은 실제로 안 재 봤다(에포크당 5~15분으로 보면 1만 에포크는 35~100일).
+기본 1만 에포크라 사실상 `./run_train.sh --stop` 으로 멈출 때까지 계속 돈다(짧게 돌리려면 `--epochs 10`). val 최고 기록이 바뀔 때마다 그 에포크의 test 와 `summary.json`·`lora_best.pt` 를 써 두므로 언제 멈춰도 결과가 남는다. 학습 줄이 341개뿐이라 정답률은 보통 수십 에포크 안에 더 오르지 않는다 — 그 뒤는 같은 데이터를 반복할 뿐이다. 에포크 시간은 v1.4.9 에서 방식이 바뀌어 아직 안 쟀다(`--status` 에 에포크당 초·초당 줄 수가 나온다).
+
+**GPU 를 놀리지 않게(v1.4.9)**: 여러 장 노드는 3시간 평균 GPU 사용률이 10% 아래면 회수된다. 전에는 한 번에 한 줄만 학습하고 평가도 한 문항씩 생성해서 GPU 가 거의 놀았다. 지금은 토큰화를 처음 한 번만 하고, 학습·평가 모두 여러 줄을 한 번에 GPU 에 올린다(`--batch-tokens`, 기본 8192 토큰. 메모리가 모자라면 스스로 반으로 줄이고, 묶음 처리가 안 되는 모델이면 한 줄씩으로 돌아간다). 옵티마이저 한 걸음은 전과 같이 8줄(`--accum`)이라 학습 설정은 그대로다. val 평가는 100 에포크까지 매번, 그 뒤는 5 에포크마다(`--eval-every`).
+
+**노드가 꺼져도 이어서(v1.4.9)**: 10분마다, 그리고 val 최고 기록이 바뀔 때마다 `ckpt_last.pt` 를 쓴다. 새 노드에서 `./run_train.sh` 를 다시 치면 같은 설정(모델·seed·lr·rank·데이터)으로 돌다 만 실험을 찾아 그 에포크 다음부터 이어 돈다. 처음부터 새로 하려면 `--new`. v1.4.8 까지 돌린 실험은 이어 돌 수 없다(체크포인트가 없음).
 
 ```bash
 ./run_train.sh                 # GPU 3·4번(nvidia-smi 번호 2,3)에서 하나씩 백그라운드 시작 (seed 0, 1). Qwen 서빙은 1·2번(0,1)
-./run_train.sh --status        # 에포크별 loss·val 정답률, 끝나면 test 와 규칙 비교
+./run_train.sh --status        # 지금 GPU 사용률(평균 10% 아래면 경고), 에포크별 loss·val 정답률, 돌다 만 실험
+./run_train.sh --new           # 이어 돌지 않고 새로
 ./run_train.sh --stop          # 끄기 (결과는 남음)
 ./run_train.sh --epochs 10 --lr 2e-4 --rank 32 --seed 1 --gpu 3 --model <이름|경로> --fg
 ./run_train.sh --dry-run       # 모델 없이 데이터 수·규칙 점수만
@@ -42,7 +47,7 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 
 - 분할은 시나리오 단위(train 12·val 6·test 4 시나리오, 341·279·115줄): test 시나리오는 학습에 안 나온다.
 - 규칙 점수: val 41.9%, test 47.8%. 학습 모델이 이걸 넘는지, D2 에서 위험 단계를 `go` 로 놓치지 않는지(`D2_missedRisky`)를 본다.
-- 결과: `/group-volume/<사용자>/pi-vllm/train/<시각>/` 의 `summary.json`(결론), `log.jsonl`(에포크별), `pred_val_last.jsonl`·`pred_val_best.jsonl`·`pred_test_best.jsonl`(문항별 답 — 에포크마다 새 파일을 만들지 않음), `lora_best.pt`.
+- 결과: `/group-volume/<사용자>/pi-vllm/train/<시각>/` 의 `summary.json`(결론), `log.jsonl`(에포크별), `pred_val_last.jsonl`·`pred_val_best.jsonl`·`pred_test_best.jsonl`(문항별 답 — 에포크마다 새 파일을 만들지 않음), `lora_best.pt`, `ckpt_last.pt`(이어 돌기용)·`run.json`(설정).
 - torch·transformers 만 쓴다(peft 불필요). python 은 이미 깔린 환경(vllm venv, group-volume·user-volume·HOME·/opt 의 `.venv*`, conda)에서 torch·transformers 가 든 것을 자동으로 찾는다. 따로 적을 것 없음.
 - 한계: 세트가 작고(D1 학습 28줄) 시나리오가 22개뿐이라 결과는 "되는지 안 되는지" 가늠용이다.
 
