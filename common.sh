@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# 공통 설정. 다른 스크립트가 source 한다. 값은 settings.env → 셸 환경 순으로 덮어쓴다.
+BUNDLE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$BUNDLE/settings.env" ]]; then
+  mapfile -d '' -t _pre < <(env -0)
+  set -a; source "$BUNDLE/settings.env"; set +a
+  for _kv in "${_pre[@]}"; do [[ "$_kv" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && export "$_kv"; done; unset _pre _kv
+fi
+red()   { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+green() { printf '\033[32m%s\033[0m\n' "$*"; }
+info()  { printf '%s\n' "$*"; }
+
+# 저장 위치: 코드(이 폴더)에는 아무것도 쓰지 않는다. 로그·캐시·상태는 group-volume.
+STORE="${STORE:-/group-volume/$(id -un)/pi-vllm}"
+if ! mkdir -p "$STORE" 2>/dev/null || [[ ! -w "$STORE" ]]; then
+  red "저장 위치에 쓸 수 없음: $STORE → 이 폴더 아래 runtime/ 을 대신 씀 (settings.env 의 STORE 로 바꿀 수 있음)"
+  STORE="$BUNDLE/runtime"; mkdir -p "$STORE"
+fi
+HOSTN="$(hostname -s 2>/dev/null || hostname)"
+RUNTIME="$STORE/runtime/$(id -un)/$HOSTN"
+LOGS="$STORE/logs"; STATE_DIR="$STORE/state"
+mkdir -p "$RUNTIME"/{cache,tmp,hf,home} "$LOGS" "$STATE_DIR"
+# 홈에 쓸 수 없는 노드(클러스터 규약)면 홈도 group-volume 쪽으로
+[[ -w "${HOME:-/nonexistent}" ]] || export HOME="$RUNTIME/home"
+PORT="${PORT:-8000}"
+STATE="$STATE_DIR/$HOSTN-$PORT.env"
+
+# 인터넷이 끊긴 곳: 어떤 라이브러리도 밖으로 나가지 않게
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
+export VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1 PI_OFFLINE=1
+export VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S:-3600}"   # 새 vllm 첫 실행은 600초를 넘길 수 있음(Qwen4 레시피)
+export HF_HOME="$RUNTIME/hf" XDG_CACHE_HOME="$RUNTIME/cache" TMPDIR="$RUNTIME/tmp"
+export TRITON_CACHE_DIR="$RUNTIME/cache/triton" TORCHINDUCTOR_CACHE_DIR="$RUNTIME/cache/inductor" VLLM_CACHE_ROOT="$RUNTIME/cache/vllm"
+
+MODEL_DIRS="${MODEL_DIRS:-/rdata/models /group-volume/models /group-volume/$(id -un)/models /group-volume/data/hf_home/hub}"
+DEEP_DIRS="${DEEP_DIRS:-/group-volume /rdata}"   # 위에서 못 찾으면 여기를 깊게(느림) 한 번 더
+
+# ---- 모델 찾기 (run_vllm.sh·run_train.sh 공통) ----
+disp_name() {  # 폴더 이름. HF 캐시 구조(models--Org--Name/snapshots/<해시>)면 Name
+  local m="$1" n="${1##*/}"
+  if [[ "$m" == */snapshots/* ]]; then n="${m%/snapshots/*}"; n="${n##*/models--}"; n="${n##*--}"; fi
+  echo "$n"; }
+is_llm_dir() {  # config.json + 가중치, 영상 모델(model_index.json) 아님
+  [[ -f "$1/config.json" && ! -f "$1/model_index.json" ]] || return 1
+  compgen -G "$1/*.safetensors" >/dev/null || compgen -G "$1/*.bin" >/dev/null; }
+_scan() {  # <깊이> <뿌리들...>
+  local depth="$1" root f d; shift
+  for root in "$@"; do
+    [[ -d "$root" ]] || continue
+    while IFS= read -r f; do d="$(dirname "$f")"; is_llm_dir "$d" && echo "$d"; done \
+      < <(timeout 60 find -L "$root" -maxdepth "$depth" -name config.json 2>/dev/null | sort)
+  done | awk '!seen[$0]++'; }
+find_models() { _scan 6 $MODEL_DIRS; }
+resolve_model() {  # 이름(대소문자 무시) 또는 경로 → 모델 폴더. 못 찾으면 DEEP_DIRS 를 깊게 검색
+  local want="${1%/}" m w
+  if [[ "$want" == /* ]]; then
+    is_llm_dir "$want" && { echo "$want"; return; }
+    m="$(_scan 4 "$want" | head -1)"; [[ -n "$m" ]] && { echo "$m"; return; }   # 안쪽(HF 캐시 등)
+    return
+  fi
+  w="${want##*/}"; w="${w,,}"
+  while IFS= read -r m; do n="$(disp_name "$m")"; [[ "${n,,}" == "$w" ]] && { echo "$m"; return; }; done < <(find_models)
+  echo "  (설정된 곳에 없어서 $DEEP_DIRS 를 깊게 찾는 중… 1~2분)" >&2
+  while IFS= read -r f; do
+    m="$(dirname "$f")"; n="$(disp_name "$m")"
+    [[ "${n,,}" == "$w" ]] && is_llm_dir "$m" && { echo "  찾음: $m  (settings.env 의 MODEL_DIRS 에 그 위 폴더를 넣으면 다음부터 빠름)" >&2; echo "$m"; return; }
+  done < <(timeout 150 find -L $DEEP_DIRS -maxdepth 8 -ipath "*${w}*" -name config.json 2>/dev/null)
+}
+weights_gb() { du -sbL "$1"/*.safetensors "$1"/*.bin 2>/dev/null | awk '{s+=$1} END {printf "%.1f", s/1e9}'; }
+
+server_up() { curl -sf -m 3 "http://127.0.0.1:$1/v1/models" >/dev/null 2>&1; }
+
+# ---- 이미 깔린 python 환경 찾기 (vllm·학습 공용) ----
+# 얕은 후보: PATH · llm-envs · group-volume/user-volume/HOME/opt 의 .venv* · conda. 없으면 DEEP_DIRS·HOME 를 깊게 find
+_env_globs() {
+  local b
+  for b in "$STORE"/envs/*/bin "${LLM_ENVS:-$HOME/.local/share/llm-envs}"/*/bin \
+           /group-volume/$(id -un)/*/.venv*/bin /group-volume/$(id -un)/.venv*/bin /group-volume/$(id -un)/*/llm-envs/*/bin \
+           /group-volume/*/.venv*/bin /group-volume/*/*/.venv*/bin /group-volume/*/llm-envs/*/bin \
+           /user-volume/*/.venv*/bin /user-volume/*/*/.venv*/bin "$HOME"/.venv*/bin "$HOME"/*/.venv*/bin "$HOME"/.venvs/*/bin \
+           /opt/venvs/*/bin /opt/conda/bin /opt/conda/envs/*/bin "$HOME"/miniconda3/envs/*/bin "$HOME"/anaconda3/envs/*/bin; do
+    [[ -x "$b/python" ]] && echo "$b"
+  done
+}
+# find_env_bins <파일명>: 그 파일(bin/vllm 또는 bin/python)이 있는 bin 폴더들
+find_env_bins() {
+  local f="$1" out
+  out="$( { [[ "$f" == vllm ]] && { command -v vllm 2>/dev/null | xargs -r dirname; echo "$HOME/.local/bin"; }; command -v python3 2>/dev/null | xargs -r dirname; _env_globs; } | while read -r b; do [[ -x "$b/$f" ]] && echo "$b"; done | awk '!s[$0]++')"
+  if [[ -z "$out" || "${DEEP_ENV:-0}" == 1 ]]; then
+    echo "  (이미 깔린 $f 환경을 깊게 찾는 중… 1~2분)" >&2
+    out="$( { echo "$out"; timeout 120 find -L $DEEP_DIRS "$HOME" /user-volume /opt -maxdepth 7 -path "*/bin/$f" \( -type f -o -type l \) 2>/dev/null | xargs -r -n1 dirname; } | awk 'NF && !s[$0]++')"
+  fi
+  echo "$out"
+}
+
+# vllm 실행 파일에 딸린 python: 같은 bin 의 python → 실행 파일 첫 줄(#!) → python3  (pip --user 설치는 ~/.local/bin 에 python 이 없음)
+vllm_py() {
+  local d; d="$(dirname "$1")"
+  [[ -x "$d/python" ]] && { echo "$d/python"; return; }
+  local sb; sb="$(head -c 200 "$1" 2>/dev/null | head -1)"
+  if [[ "$sb" == '#!'* ]]; then sb="${sb#\#!}"; sb="${sb%% *}"; [[ -x "$sb" ]] && { echo "$sb"; return; }; fi
+  command -v python3
+}
+
+# pi 실행 파일: zip 묶음에는 들어 있다. git 레포에는 없어서(118MB) 처음 쓸 때 pi 공식 배포처에서 받아 확인(sha256) 후 푼다
+PI_VER=v1.10.0
+PI_URL="${PI_URL:-https://github.com/earendil-works/pi/releases/download/$PI_VER/pi-linux-x64.tar.gz}"
+PI_TGZ_SHA=9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82
+ensure_pi() {
+  local b="$BUNDLE/bin/pi/pi" t
+  if [[ ! -s "$b" ]]; then
+    info "pi 실행 파일이 없어서 받는 중 ($PI_URL, 59MB)…"
+    t="$(mktemp -d)" || return 1
+    if command -v curl >/dev/null; then curl -fsSL -o "$t/pi.tgz" "$PI_URL"; else wget -q -O "$t/pi.tgz" "$PI_URL"; fi \
+      || { red "pi 를 못 받음: 이 노드에서 GitHub 에 못 닿음. pi 가 들어 있는 zip 묶음(pi-vllm_vX.Y.Z.zip)을 쓰세요."; rm -rf "$t"; return 1; }
+    if command -v sha256sum >/dev/null && [[ "$(sha256sum "$t/pi.tgz" | cut -c1-64)" != "$PI_TGZ_SHA" ]]; then red "받은 pi 파일이 원본과 다름(sha256 불일치) — 쓰지 않음"; rm -rf "$t"; return 1; fi
+    mkdir -p "$BUNDLE/bin" && tar xzf "$t/pi.tgz" -C "$BUNDLE/bin" && rm -rf "$t" || { red "pi 압축 풀기 실패"; return 1; }
+  fi
+  [[ -x "$b" ]] || chmod +x "$b"
+}

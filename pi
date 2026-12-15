@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 떠 있는 vLLM 모델로 pi 코딩 에이전트를 연다. 인자는 그대로 pi 에 넘긴다(예: ./pi -p "질문").
+set -uo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+[[ -f "$STATE" ]] || { red "서빙 중인 모델이 없음. 먼저 ./run_vllm.sh"; exit 1; }
+source "$STATE"
+server_up "$PORT" || { red "vLLM 이 아직 안 떴거나 꺼짐. ./status.sh 로 확인"; exit 1; }
+export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$STORE/pi-agent}"
+mkdir -p "$PI_CODING_AGENT_DIR"
+MAXTOK=$(( CTX / 4 )); (( MAXTOK > 16384 )) && MAXTOK=16384
+REASON=false; [[ -n "${REASONING_PARSER:-}" ]] && REASON=true
+# Qwen 계열 생각 모드는 chat_template_kwargs.enable_thinking 으로 켜고 끈다(pi 의 thinking 단계와 연결)
+TF=""; [[ "$REASON" == true && "${SERVED,,}" == *qwen* ]] && TF=', "thinkingFormat": "qwen-chat-template"' 
+cat > "$PI_CODING_AGENT_DIR/models.json" <<JSON
+{
+  "providers": {
+    "local-vllm": {
+      "name": "vLLM (이 노드)",
+      "baseUrl": "http://127.0.0.1:$PORT/v1",
+      "api": "openai-completions",
+      "apiKey": "EMPTY",
+      "compat": { "supportsDeveloperRole": false, "supportsReasoningEffort": false, "supportsStore": false, "maxTokensField": "max_tokens"$TF },
+      "models": [ { "id": "$SERVED", "name": "$SERVED", "contextWindow": $CTX, "maxTokens": $MAXTOK, "reasoning": $REASON } ]
+    }
+  }
+}
+JSON
+ensure_pi || exit 1
+exec "$BUNDLE/bin/pi/pi" --offline --provider local-vllm --model "$SERVED" "$@"

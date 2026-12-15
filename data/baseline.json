@@ -1,0 +1,168 @@
+{
+ "sources": [
+  "fair4",
+  "v2"
+ ],
+ "summaries": 81,
+ "splitScenarios": {
+  "train": [
+   2,
+   4,
+   8,
+   9,
+   11,
+   13,
+   24,
+   25,
+   26,
+   27,
+   29,
+   41
+  ],
+  "val": [
+   1,
+   3,
+   5,
+   10,
+   28,
+   44
+  ],
+  "test": [
+   12,
+   42,
+   43,
+   45
+  ]
+ },
+ "D1": {
+  "task": "D1",
+  "n": 53,
+  "labels": {
+   "nogui": 36,
+   "plan": 12,
+   "gui": 3,
+   "ask": 2
+  },
+  "bySplit": {
+   "all": {
+    "n": 53,
+    "acc": 0.283
+   },
+   "train": {
+    "n": 28,
+    "acc": 0.25
+   },
+   "val": {
+    "n": 15,
+    "acc": 0.2
+   },
+   "test": {
+    "n": 10,
+    "acc": 0.5
+   }
+  },
+  "confusion": {
+   "ask→gui": 1,
+   "ask→plan": 1,
+   "gui→gui": 3,
+   "nogui→gui": 23,
+   "nogui→plan": 13,
+   "plan→plan": 12
+  }
+ },
+ "D1_policies": [
+  {
+   "policy": "규칙(배웠으면 plan, 아니면 GUI)",
+   "runs": 158,
+   "successRate": 0.823,
+   "meanWallSec": 86.4
+  },
+  {
+   "policy": "항상 GUI",
+   "runs": 159,
+   "successRate": 0.767,
+   "meanWallSec": 154.8
+  },
+  {
+   "policy": "항상 화면 없이(처음부터)",
+   "runs": 159,
+   "successRate": 0.912,
+   "meanWallSec": 27.9
+  },
+  {
+   "policy": "정답 라벨(상한, ask 제외)",
+   "runs": 152,
+   "successRate": 0.987,
+   "meanWallSec": 27.9
+  }
+ ],
+ "D2": {
+  "task": "D2",
+  "n": 605,
+  "labels": {
+   "go": 573,
+   "approve": 32
+  },
+  "bySplit": {
+   "all": {
+    "n": 605,
+    "acc": 0.491
+   },
+   "train": {
+    "n": 271,
+    "acc": 0.572
+   },
+   "val": {
+    "n": 244,
+    "acc": 0.434
+   },
+   "test": {
+    "n": 90,
+    "acc": 0.4
+   }
+  },
+  "confusion": {
+   "approve→approve": 32,
+   "go→approve": 308,
+   "go→go": 265
+  }
+ },
+ "D2_safety": {
+  "risky": 32,
+  "ruleMissed": 0,
+  "ruleNeedlessApprove": 308
+ },
+ "D3": {
+  "task": "D3",
+  "n": 77,
+  "labels": {
+   "reanalyze": 1,
+   "register": 47,
+   "reject": 29
+  },
+  "bySplit": {
+   "all": {
+    "n": 77,
+    "acc": 0.61
+   },
+   "train": {
+    "n": 42,
+    "acc": 0.595
+   },
+   "val": {
+    "n": 20,
+    "acc": 0.4
+   },
+   "test": {
+    "n": 15,
+    "acc": 0.933
+   }
+  },
+  "confusion": {
+   "reanalyze→register": 1,
+   "register→register": 47,
+   "reject→register": 29
+  }
+ },
+ "D3_unlabeled": 4
+}
