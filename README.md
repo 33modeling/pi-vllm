@@ -1,6 +1,6 @@
 # pi-vllm — 인터넷 끊긴 H100 노드에서 vLLM 서빙 + pi 에이전트
 
-## v1.4.6
+## v1.4.7
 
 group-volume 에 있는 모델을 vLLM 으로 GPU 에 올리고, pi 코딩 에이전트가 그 모델을 쓰게 하는 묶음.
 인터넷이 없어도 된다(pi 는 Node 없이 도는 리눅스 실행 파일을 넣어 둠, 모든 프로그램은 오프라인 모드).
@@ -20,14 +20,20 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 
 `run_vllm.sh` 는 백그라운드로 띄우고 준비될 때까지 기다린 뒤 끝난다. 이 화면에서 로그를 보며 돌리려면 `--fg`.
 
+## GPU 나눠 쓰기 (settings.env)
+- `GPUS=0,1`: 서빙(`run_vllm.sh`, `./qwen4`)은 1·2번째 GPU 에 나눠 올린다(TP 2).
+- `TRAIN_GPUS=2,3`: 학습(`run_train.sh`)은 3·4번째 GPU 에서 장마다 하나씩 돈다(seed 만 다른 같은 실험).
+- 번호는 nvidia-smi 번호라 0부터 센다. 정해 둔 GPU 를 이미 다른 작업이 쓰고 있으면 학습은 그 GPU 를 건너뛴다.
+- 서빙 GPU 를 정해 두면 메모리 부족 때 GPU 를 자동으로 늘리지 않고 설정을 낮춰 다시 띄운다.
+
 ## 학습 실험 (서빙과 따로): 데이터셋 하나로 되는가
 
 `data/` 의 decision 세트 하나(휴대폰 비서 에뮬레이터 실행 기록(가짜 샘플 데이터)에서 뽑은 D1 길 고르기·D2 단계 관문·D3 등록 판정, 약 1MB, 함께 들어 있음 — 받을 것 없음)로
 `gemma-3-4b-it` 을 LoRA 학습한다. 에포크마다 val 정답률을 재고, 끝나면 val 최고 에포크로 test 를 한 번 잰다. 비교 대상은 지금 규칙(하한선)과 학습 전 모델(0에포크).
-정해진 에포크를 다 돌면 끝난다. 기본 10에포크. 시간은 실제로 안 재 봤다 — 에포크마다 학습(341줄) + val 평가(279문항 생성)라 대략 에포크당 5~15분, 전체 1~3시간으로 본다. 첫 에포크가 끝나면 `--status` 에 나오는 학습·평가 초로 다시 계산할 것.
+기본 1만 에포크라 사실상 `./run_train.sh --stop` 으로 멈출 때까지 계속 돈다(짧게 돌리려면 `--epochs 10`). val 최고 기록이 바뀔 때마다 그 에포크의 test 와 `summary.json`·`lora_best.pt` 를 써 두므로 언제 멈춰도 결과가 남는다. 학습 줄이 341개뿐이라 정답률은 보통 수십 에포크 안에 더 오르지 않는다 — 그 뒤는 같은 데이터를 반복할 뿐이다. 시간은 실제로 안 재 봤다(에포크당 5~15분으로 보면 1만 에포크는 35~100일).
 
 ```bash
-./run_train.sh                 # 빈 GPU 1장에서 백그라운드 시작 (vLLM 이 쓰는 GPU 와 안 겹침)
+./run_train.sh                 # GPU 3·4번(nvidia-smi 번호 2,3)에서 하나씩 백그라운드 시작 (seed 0, 1). Qwen 서빙은 1·2번(0,1)
 ./run_train.sh --status        # 에포크별 loss·val 정답률, 끝나면 test 와 규칙 비교
 ./run_train.sh --stop          # 끄기 (결과는 남음)
 ./run_train.sh --epochs 10 --lr 2e-4 --rank 32 --seed 1 --gpu 3 --model <이름|경로> --fg
@@ -36,7 +42,7 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 
 - 분할은 시나리오 단위(train 12·val 6·test 4 시나리오, 341·279·115줄): test 시나리오는 학습에 안 나온다.
 - 규칙 점수: val 41.9%, test 47.8%. 학습 모델이 이걸 넘는지, D2 에서 위험 단계를 `go` 로 놓치지 않는지(`D2_missedRisky`)를 본다.
-- 결과: `/group-volume/<사용자>/pi-vllm/train/<시각>/` 의 `summary.json`(결론), `log.jsonl`(에포크별), `pred_*.jsonl`(문항별 답), `lora_best.pt`.
+- 결과: `/group-volume/<사용자>/pi-vllm/train/<시각>/` 의 `summary.json`(결론), `log.jsonl`(에포크별), `pred_val_last.jsonl`·`pred_val_best.jsonl`·`pred_test_best.jsonl`(문항별 답 — 에포크마다 새 파일을 만들지 않음), `lora_best.pt`.
 - torch·transformers 만 쓴다(peft 불필요). python 은 이미 깔린 환경(vllm venv, group-volume·user-volume·HOME·/opt 의 `.venv*`, conda)에서 torch·transformers 가 든 것을 자동으로 찾는다. 따로 적을 것 없음.
 - 한계: 세트가 작고(D1 학습 28줄) 시나리오가 22개뿐이라 결과는 "되는지 안 되는지" 가늠용이다.
 

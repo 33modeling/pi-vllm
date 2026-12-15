@@ -80,21 +80,34 @@ def score(rows, preds):
 def show(path):
     p = pathlib.Path(path)
     if not p.exists(): print("  아직 로그 없음(모델 읽는 중일 수 있음)"); return
-    for l in p.read_text(encoding="utf-8").splitlines()[-14:]:
-        r = json.loads(l); e = r["event"]
+    lines = p.read_text(encoding="utf-8").splitlines()
+    rs = []
+    for l in lines:
+        try: rs.append(json.loads(l))
+        except Exception: pass
+    bests = [r for r in rs if r.get("event") == "best"]; eps = [r for r in rs if r.get("event") == "epoch"]
+    if eps:
+        secs = [r["sec"] for r in eps[-20:]]
+        print(f"  진행: 에포크 {eps[-1]['epoch']} 끝남 (최근 에포크 학습 평균 {sum(secs) / len(secs):.0f}초)")
+    if bests:
+        b = bests[-1]
+        print(f"  지금까지 최고: 에포크 {b['epoch']} val {b['val']:.1%} → 그때 test {b['test']['all']['acc']:.1%} (규칙 {b['ruleTest']:.1%})")
+    for r in rs[-14:]:
+        e = r["event"]
         if e == "epoch": print(f"  {r['t']} 에포크 {r['epoch']} loss {r['loss']} ({r['sec']}초)")
         elif e == "eval":
             g = lambda k: r.get(k, {}).get("acc", 0)
             print(f"  {r['t']} 에포크 {r['epoch']} val 정답률 {g('all'):.1%} (D1 {g('D1'):.0%} D2 {g('D2'):.0%} D3 {g('D3'):.0%}, 못 읽음 {r.get('unparsed')}, 평가 {r.get('sec', '?')}초)")
         elif e == "rule": print(f"  규칙(하한선) val {r['val']['all']['acc']:.1%} test {r['test']['all']['acc']:.1%}")
         elif e == "done": print(f"  끝: val 최고 에포크 {r['bestEpoch']}, test {r['test']['all']['acc']:.1%} (규칙 {r['ruleTest']['all']['acc']:.1%}), 위험 놓침 {r['test']['D2_missedRisky']}/{r['test']['D2_risky']}")
+        elif e == "best": print(f"  {r['t']} ★ 새 최고: 에포크 {r['epoch']} val {r['val']:.1%}, test {r['test']['all']['acc']:.1%}")
         elif e in ("env", "lora", "load-fail"): print("  " + json.dumps(r, ensure_ascii=False)[:200])
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model"); ap.add_argument("--data", default="data"); ap.add_argument("--out", default="out")
-    ap.add_argument("--epochs", type=int, default=10); ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--epochs", type=int, default=10000); ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--rank", type=int, default=16); ap.add_argument("--accum", type=int, default=8)
     ap.add_argument("--max-len", type=int, default=3072); ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--show", help="log.jsonl 을 읽기 쉽게(run_train.sh --status)")
@@ -171,8 +184,14 @@ def main():
             rec.write(json.dumps({"id": r["id"], "label": r["label"], "pred": pr, "text": text[:200]}, ensure_ascii=False) + "\n")
         model.train(); return score(rows, preds)
 
+    def write_summary(best_ep, best, t, ep, running):
+        summary = {"question": "데이터셋 하나로 규칙보다 나아지는가", "bestEpoch": best_ep, "bestVal": best, "test": t,
+                   "ruleTest": rules["test"], "ruleVal": rules["val"], "epochsDone": ep, "epochsPlanned": a.epochs, "running": running}
+        tmp = out / "summary.json.tmp"; tmp.write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8"); tmp.replace(out / "summary.json")
+        return summary
+
     t0 = time.time(); note(event="eval", epoch=0, split="val", **evaluate(split["val"], "val_e0"), sec=round(time.time() - t0))
-    best, best_ep = -1.0, 0
+    best, best_ep, best_test = -1.0, 0, None
     train = split["train"]
     for ep in range(1, a.epochs + 1):
         random.shuffle(train); model.train(); t0 = time.time(); tot = 0.0; k = 0
@@ -184,15 +203,17 @@ def main():
             loss.backward(); tot += loss.item() * a.accum; k += 1
             if (i + 1) % a.accum == 0 or i + 1 == len(train): opt.step(); opt.zero_grad(set_to_none=True)
         note(event="epoch", epoch=ep, loss=round(tot / k, 4), sec=round(time.time() - t0))
-        t1 = time.time(); v = evaluate(split["val"], f"val_e{ep}"); note(event="eval", epoch=ep, split="val", **v, sec=round(time.time() - t1))
+        # 문항별 답 파일은 마지막 것(val_last)과 최고 기록(val_best)만 둔다
+        t1 = time.time(); v = evaluate(split["val"], "val_last"); note(event="eval", epoch=ep, split="val", **v, sec=round(time.time() - t1))
         if v["all"]["acc"] > best:
             best, best_ep = v["all"]["acc"], ep
             torch.save({n_: p_.detach().cpu() for n_, p_ in model.named_parameters() if p_.requires_grad}, out / "lora_best.pt")
-    sd = torch.load(out / "lora_best.pt")
-    model.load_state_dict(sd, strict=False)
-    t = evaluate(split["test"], f"test_best_e{best_ep}")
-    summary = {"question": "데이터셋 하나로 규칙보다 나아지는가", "bestEpoch": best_ep, "bestVal": best, "test": t, "ruleTest": rules["test"], "ruleVal": rules["val"]}
-    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+            (out / "pred_val_best.jsonl").write_bytes((out / "pred_val_last.jsonl").read_bytes())
+            # 고르는 기준은 val 뿐이다. test 는 그 에포크의 값을 적어 두기만 한다(중간에 멈춰도 결과가 남게)
+            t2 = time.time(); best_test = evaluate(split["test"], "test_best")
+            note(event="best", epoch=ep, val=best, test=best_test, ruleTest=rules["test"]["all"]["acc"], sec=round(time.time() - t2))
+            write_summary(best_ep, best, best_test, ep, True)
+    summary = write_summary(best_ep, best, best_test, a.epochs, False)
     note(event="done", **summary)
 
 

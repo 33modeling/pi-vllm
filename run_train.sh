@@ -1,41 +1,50 @@
 #!/usr/bin/env bash
 # 실험: 데이터셋 하나(data/ 의 decision 세트)로 gemma-3-4b-it LoRA 학습이 되는가. vLLM 서빙과 따로 돈다.
-#   ./run_train.sh                   백그라운드로 시작(빈 GPU 1장, 기본 20에포크)
-#   ./run_train.sh --epochs 10       에포크 수
-#   ./run_train.sh --gpu 3           GPU 번호 직접
+#   ./run_train.sh                   백그라운드로 시작. settings.env 의 TRAIN_GPUS(기본 2,3 = 3·4번째 GPU)마다 하나씩,
+#                                    seed 만 다르게(0, 1, …). 기본 1만 에포크 — 멈출 때까지 계속
+#   ./run_train.sh --epochs 10       에포크 수(기본 10000)
+#   ./run_train.sh --gpu 3           GPU 번호 직접(nvidia-smi 번호, 0부터. 여러 장은 2,3)
 #   ./run_train.sh --model <이름|경로>  다른 모델(기본 gemma-3-4b-it)
 #   ./run_train.sh --lr 2e-4 --rank 32 --seed 1
-#   ./run_train.sh --fg              이 화면에서 실행(로그 그대로)
+#   ./run_train.sh --fg              이 화면에서 실행(로그 그대로, GPU 한 장만)
 #   ./run_train.sh --dry-run         모델 없이 데이터·규칙 점수만
-#   ./run_train.sh --status          진행 상황(에포크별 val 정답률)
-#   ./run_train.sh --stop            끄기
+#   ./run_train.sh --status          진행 상황(GPU 별 에포크·val 정답률)
+#   ./run_train.sh --stop            전부 끄기
 set -uo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
-TSTATE="$STATE_DIR/$HOSTN-train.env"
-MODEL_NAME="${TRAIN_MODEL:-gemma-3-4b-it}"; GPU=""; FG=0; DRY=0; PYARGS=()
+tstates() { ls "$STATE_DIR"/"$HOSTN"-train*.env 2>/dev/null; }   # GPU 마다 하나(옛 판의 -train.env 도 읽음)
+MODEL_NAME="${TRAIN_MODEL:-gemma-3-4b-it}"; GPU="${TRAIN_GPUS:-}"; FG=0; DRY=0; PYARGS=(); SEED=""
 while (( $# )); do
   case "$1" in
-    --epochs|--lr|--rank|--seed|--accum|--max-len) PYARGS+=("$1" "$2"); shift 2 ;;
+    --seed) SEED="$2"; shift 2 ;;
+    --epochs|--lr|--rank|--accum|--max-len) PYARGS+=("$1" "$2"); shift 2 ;;
     --gpu) GPU="$2"; shift 2 ;;
     --model) MODEL_NAME="$2"; shift 2 ;;
     --fg) FG=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --status)
-      [[ -f "$TSTATE" ]] || { info "돌고 있는 실험 없음"; exit 0; }
-      source "$TSTATE"
-      if kill -0 "$PID" 2>/dev/null; then green "진행 중 (GPU $GPU, 결과 $OUT)"; else info "끝났거나 꺼짐 (결과 $OUT)"; fi
-      python3 "$BUNDLE/train.py" --show "$OUT/log.jsonl"
+      [[ -n "$(tstates)" ]] || { info "돌고 있는 실험 없음"; exit 0; }
+      for f in $(tstates); do
+        ( source "$f"
+          if kill -0 "$PID" 2>/dev/null; then green "진행 중 (GPU $GPU, 결과 $OUT)"; else info "끝났거나 꺼짐 (GPU $GPU, 결과 $OUT)"; tail -n 3 "$OUT/stdout.log" 2>/dev/null | cut -c1-300; fi
+          python3 "$BUNDLE/train.py" --show "$OUT/log.jsonl" )
+      done
       exit 0 ;;
     --stop)
-      [[ -f "$TSTATE" ]] || { info "돌고 있는 실험 없음"; exit 0; }
-      source "$TSTATE"; kill -TERM -- "-$PID" 2>/dev/null || kill -TERM "$PID" 2>/dev/null
-      rm -f "$TSTATE"; green "껐음 (결과는 남김: $OUT)"; exit 0 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+      [[ -n "$(tstates)" ]] || { info "돌고 있는 실험 없음"; exit 0; }
+      for f in $(tstates); do
+        ( source "$f"; kill -TERM -- "-$PID" 2>/dev/null || kill -TERM "$PID" 2>/dev/null; green "껐음 GPU $GPU (결과는 남김: $OUT)" ); rm -f "$f"
+      done
+      exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) red "모르는 옵션: $1 (./run_train.sh --help)"; exit 1 ;;
   esac
 done
 
-if [[ -f "$TSTATE" ]] && ( source "$TSTATE"; kill -0 "$PID" 2>/dev/null ); then red "이미 실험이 돌고 있음. ./run_train.sh --status / --stop"; exit 1; fi
+for f in $(tstates); do
+  if ( source "$f"; kill -0 "$PID" 2>/dev/null ); then red "이미 실험이 돌고 있음. ./run_train.sh --status / --stop"; exit 1; fi
+  rm -f "$f"   # 끝난 실험의 기록
+done
 
 OUT="$STORE/train/$(date +%m%d-%H%M%S)"
 if (( DRY )); then python3 "$BUNDLE/train.py" --data "$BUNDLE/data" --out "$OUT" --dry-run; exit $?; fi
@@ -56,25 +65,43 @@ if [[ -z "$PY" ]]; then
 fi
 [[ -n "$PY" ]] || { red "torch·transformers 가 든 python 을 못 찾음(group-volume·user-volume·HOME·/opt 전부 확인)"; exit 1; }
 
-# GPU 1장: 빈 것(사용 2GB 미만) 중 첫째 — vLLM 이 쓰는 GPU 는 이미 차 있어서 안 겹침
+# GPU: --gpu / TRAIN_GPUS 로 정한 것(쉼표로 여러 장 = 장마다 실험 하나). 안 정했으면 빈 것(사용 2GB 미만) 중 첫째.
+# 정한 GPU 라도 이미 다른 작업(예: vLLM)이 쓰고 있으면 건너뛴다.
+USED="$(nvidia-smi --query-gpu=index,memory.used --format=csv,noheader,nounits 2>/dev/null)"
 if [[ -z "$GPU" ]]; then
-  GPU="$(nvidia-smi --query-gpu=index,memory.used --format=csv,noheader,nounits 2>/dev/null | awk -F', *' '$2 < 2048 {print $1; exit}')"
+  GPU="$(awk -F', *' '$2 < 2048 {print $1; exit}' <<< "$USED")"
   [[ -n "$GPU" ]] || { red "빈 GPU 가 없음"; nvidia-smi --query-gpu=index,memory.used --format=csv; exit 1; }
 fi
-export CUDA_VISIBLE_DEVICES="$GPU" PYTHONUNBUFFERED=1
-mkdir -p "$OUT"
+IFS=', ' read -ra WANT <<< "$GPU"; GLIST=()
+for g in "${WANT[@]}"; do
+  [[ "$g" =~ ^[0-9]+$ ]] || { red "GPU 번호가 아님: $g"; exit 1; }
+  m="$(awk -F', *' -v g="$g" '$1 == g {print $2}' <<< "$USED")"
+  [[ -n "$m" ]] || { red "  GPU $g 는 이 노드에 없음 → 건너뜀"; continue; }
+  (( m >= 2048 )) && { red "  GPU $g 는 이미 다른 작업이 쓰는 중(${m}MiB) → 건너뜀"; continue; }
+  GLIST+=("$g")
+done
+(( ${#GLIST[@]} )) || { red "쓸 수 있는 GPU 가 없음 (정한 GPU: $GPU)"; nvidia-smi --query-gpu=index,memory.used --format=csv; exit 1; }
+(( FG )) && GLIST=("${GLIST[0]}")
+export PYTHONUNBUFFERED=1
+STAMP="$(date +%m%d-%H%M%S)"
 cat <<INFO
 == 학습 실험 시작: 데이터셋 하나로 되는가
   모델    $MODEL_PATH
   데이터  $BUNDLE/data (decision D1·D2·D3, 시나리오 단위 train/val/test)
-  GPU     $GPU   python $PY
-  결과    $OUT  (log.jsonl, pred_*.jsonl, lora_best.pt, summary.json)
+  GPU     ${GLIST[*]}  (장마다 실험 하나, seed 만 다름)   python $PY
 INFO
-cmd=("$PY" "$BUNDLE/train.py" --model "$MODEL_PATH" --data "$BUNDLE/data" --out "$OUT" "${PYARGS[@]}")
-if (( FG )); then
-  { printf '%s=%q\n' PID $$ GPU "$GPU" OUT "$OUT"; } > "$TSTATE"
-  "${cmd[@]}" 2>&1 | tee "$OUT/stdout.log"; rm -f "$TSTATE"; exit 0
-fi
-setsid nohup "${cmd[@]}" > "$OUT/stdout.log" 2>&1 < /dev/null &
-{ printf '%s=%q\n' PID $! GPU "$GPU" OUT "$OUT"; } > "$TSTATE"
-green "백그라운드 pid $! — 진행: ./run_train.sh --status   끄기: ./run_train.sh --stop"
+i=0
+for g in "${GLIST[@]}"; do
+  seed=$(( ${SEED:-0} + i )); i=$((i+1))
+  OUT="$STORE/train/$STAMP-gpu$g-seed$seed"; mkdir -p "$OUT"
+  TSTATE="$STATE_DIR/$HOSTN-train-gpu$g.env"
+  cmd=("$PY" "$BUNDLE/train.py" --model "$MODEL_PATH" --data "$BUNDLE/data" --out "$OUT" --seed "$seed" "${PYARGS[@]}")
+  info "  GPU $g seed $seed → $OUT"
+  if (( FG )); then
+    { printf '%s=%q\n' PID $$ GPU "$g" OUT "$OUT"; } > "$TSTATE"
+    CUDA_VISIBLE_DEVICES="$g" "${cmd[@]}" 2>&1 | tee "$OUT/stdout.log"; rm -f "$TSTATE"; exit 0
+  fi
+  CUDA_VISIBLE_DEVICES="$g" setsid nohup "${cmd[@]}" > "$OUT/stdout.log" 2>&1 < /dev/null &
+  { printf '%s=%q\n' PID $! GPU "$g" OUT "$OUT"; } > "$TSTATE"
+done
+green "백그라운드로 ${#GLIST[@]}개 시작 — 진행: ./run_train.sh --status   끄기: ./run_train.sh --stop"
