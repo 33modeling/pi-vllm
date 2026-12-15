@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Qwen4 바로 띄우기: ./qwen4   (= ./run_vllm.sh qwen4)
+exec bash "$(dirname -- "${BASH_SOURCE[0]}")/run_vllm.sh" qwen4 "$@"

@@ -1,6 +1,6 @@
 # pi-vllm — 인터넷 끊긴 H100 노드에서 vLLM 서빙 + pi 에이전트
 
-## v1.4.0
+## v1.4.1
 
 group-volume 에 있는 모델을 vLLM 으로 GPU 에 올리고, pi 코딩 에이전트가 그 모델을 쓰게 하는 묶음.
 인터넷이 없어도 된다(pi 는 Node 없이 도는 리눅스 실행 파일을 넣어 둠, 모든 프로그램은 오프라인 모드).
@@ -10,6 +10,7 @@ group-volume 에 있는 모델을 vLLM 으로 GPU 에 올리고, pi 코딩 에�
 ```bash
 git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 # git 이 안 되면 zip: python3 -m zipfile -e pi-vllm_v1.4.0.zip . && cd pi-vllm && chmod +x *.sh pi   (unzip 이 없는 노드용)
+./qwen4                          # Qwen4 바로 띄우기 (= ./run_vllm.sh qwen4, 이름은 앞 글자만 줘도 됨)
 ./run_vllm.sh --list              # 찾은 모델과 필요한 H100 수
 ./run_vllm.sh Qwen2.5-14B-Instruct  # 모델 이름(폴더 이름)으로 띄우기. 인자 없으면 목록에서 번호로 고름
 ./pi                              # 그 모델로 pi 열기 (한 번만 묻기: ./pi -p "질문" — 스크립트·파이프에서 부르면 입력을 기다리므로 끝에 < /dev/null)

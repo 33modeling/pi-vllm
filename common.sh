@@ -60,10 +60,14 @@ resolve_model() {  # 이름(대소문자 무시) 또는 경로 → 모델 폴더
   fi
   w="${want##*/}"; w="${w,,}"
   while IFS= read -r m; do n="$(disp_name "$m")"; [[ "${n,,}" == "$w" ]] && { echo "$m"; return; }; done < <(find_models)
+  # 줄인 이름(예: qwen4 → Qwen4-35B-A3B): 이름이 그 글자로 시작하거나 들어 있는 것 중 가장 짧은 이름
+  m="$(while IFS= read -r m; do n="$(disp_name "$m")"; [[ "${n,,}" == "$w"* ]] && printf '%s\t%s\n' "${#n}" "$m"; done < <(find_models) | sort -n | head -1 | cut -f2)"
+  [[ -z "$m" ]] && m="$(while IFS= read -r m; do n="$(disp_name "$m")"; [[ "${n,,}" == *"$w"* ]] && printf '%s\t%s\n' "${#n}" "$m"; done < <(find_models) | sort -n | head -1 | cut -f2)"
+  [[ -n "$m" ]] && { echo "$m"; return; }
   echo "  (설정된 곳에 없어서 $DEEP_DIRS 를 깊게 찾는 중… 1~2분)" >&2
   while IFS= read -r f; do
     m="$(dirname "$f")"; n="$(disp_name "$m")"
-    [[ "${n,,}" == "$w" ]] && is_llm_dir "$m" && { echo "  찾음: $m  (settings.env 의 MODEL_DIRS 에 그 위 폴더를 넣으면 다음부터 빠름)" >&2; echo "$m"; return; }
+    [[ "${n,,}" == "$w"* ]] && is_llm_dir "$m" && { echo "  찾음: $m  (settings.env 의 MODEL_DIRS 에 그 위 폴더를 넣으면 다음부터 빠름)" >&2; echo "$m"; return; }
   done < <(timeout 150 find -L $DEEP_DIRS -maxdepth 8 -ipath "*${w}*" -name config.json 2>/dev/null)
 }
 weights_gb() { du -sbL "$1"/*.safetensors "$1"/*.bin 2>/dev/null | awk '{s+=$1} END {printf "%.1f", s/1e9}'; }
