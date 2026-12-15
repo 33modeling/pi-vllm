@@ -291,6 +291,12 @@ ARG_RE='unrecognized arguments|invalid choice|No such option|Extra inputs are no
 real_len() { curl -s -m 10 "http://127.0.0.1:$PORT/v1/models" | python3 -c 'import sys,json
 try: print(json.load(sys.stdin)["data"][0].get("max_model_len") or "")
 except Exception: print("")' 2>/dev/null; }
+KSTEP=0; KERNELS_NEW=0
+# 우리가 깐 새 vllm 이고 이 노드에 nvcc 가 없으면, 띄우기 전에 미리 빌드된 커널부터 준비
+if [[ "$VLLM_BIN" == "$STORE"/envs/* ]] && ! command -v nvcc >/dev/null 2>&1 && [[ ! -x "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" ]]; then
+  [[ -x "$(dirname "$VLLM_BIN")/../cuda-home/bin/nvcc" ]] && ensure_nvcc "$VLLM_BIN"
+  ensure_kernels "$VLLM_BIN" || red "  (커널 없이 일단 띄워 봄)"
+fi
 ti=0; tries=0
 while (( ti < ${#TOOLS_TRY[@]} )); do
   TOOL_CALL_PARSER="${TOOLS_TRY[$ti]}"; tries=$((tries+1))
@@ -310,6 +316,13 @@ while (( ti < ${#TOOLS_TRY[@]} )); do
   if (( died )); then
     rm -f "$STATE"
     why="$(grep -aiE "$OOM_RE|$ARG_RE|Error" "$LOG" | grep -av 'Traceback' | tail -n 3 | cut -c1-300)"
+    if grep -qaE "Could not find nvcc|nvcc: (command )?not found|No such file or directory: .?nvcc" "$LOG" && (( KSTEP < 2 )); then
+      red "  FlashInfer 가 커널을 컴파일하려는데 이 노드에 CUDA 컴파일러(nvcc)가 없어서 꺼짐 → 자동으로 준비하고 다시 띄움"
+      mv -f "$LOG" "$LOG.fail$tries"
+      if (( KSTEP == 0 && ! KERNELS_NEW )); then KSTEP=1; FORCE_KERNELS=1 ensure_kernels "$VLLM_BIN" && (( KERNELS_NEW )) && { sleep 3; continue; }; fi
+      KSTEP=2; ensure_nvcc "$VLLM_BIN" && { sleep 3; continue; }
+      red "== 커널도 못 받고 nvcc 도 준비 못 함. 위 오류를 보내 주세요."; exit 1
+    fi
     if grep -qaiE "$ARG_RE" "$LOG" && (( Q4 && RECIPE_EXTRAS )); then
       red "  이 vllm 이 레시피 옵션 일부를 모름 → 그 옵션을 빼고 다시 띄움"; info "$why"
       RECIPE_EXTRAS=0; mv -f "$LOG" "$LOG.fail$tries"; sleep 3; continue

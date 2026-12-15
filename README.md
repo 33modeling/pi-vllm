@@ -1,6 +1,6 @@
 # pi-vllm — 인터넷 끊긴 H100 노드에서 vLLM 서빙 + pi 에이전트
 
-## v1.4.2
+## v1.4.3
 
 group-volume 에 있는 모델을 vLLM 으로 GPU 에 올리고, pi 코딩 에이전트가 그 모델을 쓰게 하는 묶음.
 인터넷이 없어도 된다(pi 는 Node 없이 도는 리눅스 실행 파일을 넣어 둠, 모든 프로그램은 오프라인 모드).
@@ -74,6 +74,7 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 | 증상 | 할 일 |
 |---|---|
 | `이 노드의 vllm(…) 으로는 … 못 띄움` | 띄우기 전에 config 로 미리 확인한 결과. Qwen4(`qwen4_moe`)는 vLLM 0.36 이상(nightly)에만 있음 → 자동으로 `setup_vllm2.sh` 를 돌려 두 번째 vllm 을 설치하고 다시 띄움 |
+| `Could not find nvcc and default cuda_home=…` | 새 vllm 의 FlashInfer 가 커널을 컴파일하려는데 노드에 CUDA 툴킷이 없음 → 자동으로 `flashinfer download-kernels`(미리 빌드된 커널)를 받고 다시 띄움. 그래도 안 되면 pip 의 nvcc 로 `CUDA_HOME` 을 만들어 다시 띄움 |
 | `vllm 을 못 찾음` | 노드 전체를 뒤져도 vllm 이 없다는 뜻. vllm 이 든 컨테이너/노드에서 실행 |
 | `모델을 못 찾음` | 깊은 검색으로도 없음 → 경로로 직접: `./run_vllm.sh /경로/모델`, `./run_train.sh --model /경로/gemma-3-4b-it` |
 | `비어 있는 GPU 가 모자람` | 다른 작업이 끝나길 기다리거나 `GPUS=` 로 직접 지정 |

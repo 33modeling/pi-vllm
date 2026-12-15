@@ -129,3 +129,54 @@ ensure_pi() {
   fi
   [[ -x "$b" ]] || chmod +x "$b"
 }
+
+# ---- FlashInfer 커널 ----
+# 새 vllm 은 FlashInfer 가 GPU 커널을 처음 쓸 때 그 자리에서 컴파일한다(nvcc 필요). CUDA 툴킷이 없는 노드에서는
+# "Could not find nvcc and default cuda_home=..." 로 꺼진다 → 미리 빌드된 커널을 받아 둔다(FlashInfer 공식: flashinfer download-kernels)
+_env_pip() {  # $1 = 그 환경의 python, 나머지 = 깔 것
+  local py="$1" uv; shift
+  uv="$(command -v uv 2>/dev/null)"; [[ -z "$uv" && -x "$STORE/envs/_uv/bin/uv" ]] && uv="$STORE/envs/_uv/bin/uv"
+  ( unset HF_HUB_OFFLINE TRANSFORMERS_OFFLINE HF_DATASETS_OFFLINE PIP_NO_INDEX
+    export UV_CACHE_DIR="$STORE/cache/uv" PIP_CACHE_DIR="$STORE/cache/pip" UV_LINK_MODE=copy
+    if [[ -n "$uv" ]]; then "$uv" pip install --python "$py" ${PIP_INDEX_URL:+--index-url "$PIP_INDEX_URL"} "$@"
+    else "$py" -m pip install ${PIP_INDEX_URL:+-i "$PIP_INDEX_URL"} "$@"; fi )
+}
+ensure_kernels() {  # $1 = vllm 실행 파일. 0 = 준비됨(또는 해당 없음), 1 = 못 받음
+  local bin fi ver mark
+  bin="$(dirname "$1")"; fi="$bin/flashinfer"
+  [[ -x "$fi" ]] || return 0
+  "$fi" --help 2>/dev/null | grep -q "download-kernels" || return 0
+  ver="$("$(vllm_py "$1")" -c 'import importlib.metadata as m; print(m.version("flashinfer-python"))' 2>/dev/null)"
+  mark="$bin/.kernels-ok-${ver:-x}"
+  [[ -f "$mark" && "${FORCE_KERNELS:-0}" != 1 ]] && return 0
+  info "== FlashInfer 미리 빌드된 커널 받는 중 (처음 한 번, 몇 분) — 이 노드에 CUDA 컴파일러(nvcc)가 없어서 필요"
+  if ( unset HF_HUB_OFFLINE TRANSFORMERS_OFFLINE HF_DATASETS_OFFLINE PIP_NO_INDEX
+       export PATH="$bin:$STORE/envs/_uv/bin:$PATH" VIRTUAL_ENV="$(dirname "$bin")" UV_CACHE_DIR="$STORE/cache/uv" PIP_CACHE_DIR="$STORE/cache/pip" UV_LINK_MODE=copy
+       "$fi" download-kernels --mode minimal || "$fi" download-kernels --mode minimal --nightly || "$fi" download-kernels || "$fi" download-kernels --nightly ); then
+    : > "$mark"; KERNELS_NEW=1; info "  ✓ 커널 준비됨"; return 0
+  fi
+  red "  커널을 못 받음(위 오류)"; return 1
+}
+# 마지막 수단: pip 의 nvcc 로 CUDA_HOME 을 만들어 FlashInfer 가 컴파일할 수 있게 한다 (공식 문서에 없는 방법 — 커널 받기로 안 될 때만)
+ensure_nvcc() {  # $1 = vllm 실행 파일
+  local bin py site cv home nv root d
+  bin="$(dirname "$1")"; py="$(vllm_py "$1")"; home="$(dirname "$bin")/cuda-home"
+  if [[ ! -x "$home/bin/nvcc" ]]; then
+    command -v g++ >/dev/null || command -v c++ >/dev/null || { red "  C++ 컴파일러(g++)가 없어서 커널을 컴파일할 수 없음"; return 1; }
+    cv="$("$py" -c 'import torch; print(torch.version.cuda or "")' 2>/dev/null)"
+    [[ "$cv" =~ ^([0-9]+)\.([0-9]+) ]] || { red "  torch 의 CUDA 버전을 못 읽음"; return 1; }
+    info "== nvcc(CUDA $cv 컴파일러)를 pip 으로 받는 중"
+    _env_pip "$py" "nvidia-cuda-nvcc-cu${BASH_REMATCH[1]}==${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.*" ninja \
+      || _env_pip "$py" "nvidia-cuda-nvcc-cu${BASH_REMATCH[1]}" ninja || { red "  nvcc 를 못 받음"; return 1; }
+    site="$("$py" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' 2>/dev/null)"
+    nv="$(find "$site/nvidia" -name nvcc -type f 2>/dev/null | head -1)"
+    [[ -n "$nv" ]] || { red "  받은 패키지에 nvcc 가 없음"; return 1; }
+    chmod +x "$nv" 2>/dev/null; root="$(dirname "$(dirname "$nv")")"
+    rm -rf "$home"; mkdir -p "$home/include" "$home/lib64"
+    ln -sfn "$root/bin" "$home/bin"; [[ -d "$root/nvvm" ]] && ln -sfn "$root/nvvm" "$home/nvvm"
+    for d in "$site"/nvidia/*/include; do [[ -d "$d" ]] && cp -rsf "$d"/. "$home/include/" 2>/dev/null; done
+    for d in "$site"/nvidia/*/lib "$site"/nvidia/*/lib64; do [[ -d "$d" ]] && ln -sf "$d"/* "$home/lib64/" 2>/dev/null; done
+  fi
+  export CUDA_HOME="$home" CUDA_PATH="$home" PATH="$home/bin:$bin:$PATH"
+  info "  ✓ CUDA_HOME=$home"
+}

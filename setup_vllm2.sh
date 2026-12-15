@@ -41,6 +41,9 @@ t0=$(date +%s)
 V="$("$ENV/bin/python" -c 'import importlib.metadata as m; print(m.version("vllm"))' 2>/dev/null)"
 info "  설치 끝: vllm $V ($(( ($(date +%s)-t0)/60 ))분)"
 
+# CUDA 툴킷(nvcc)이 없는 노드: FlashInfer 미리 빌드된 커널을 받아 둔다
+command -v nvcc >/dev/null 2>&1 || [[ -x "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" ]] || ensure_kernels "$ENV/bin/vllm" || red "  (커널은 run_vllm.sh 가 띄울 때 다시 시도함)"
+
 # 확인: Qwen4 를 이 vllm 이 아는지
 Q="$(resolve_model Qwen4-35B-A3B 2>/dev/null)"
 if [[ -n "$Q" ]]; then
