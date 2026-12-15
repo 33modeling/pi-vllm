@@ -2,3 +2,13 @@ runtime/
 bin/
 __pycache__/
 *.log
+# 이 폴더가 STORE(/group-volume/<계정>/pi-vllm)와 같을 때 생기는 저장물
+envs/
+logs/
+state/
+cache/
+wheels/
+flashinfer/
+pi-agent/
+train/
+t/

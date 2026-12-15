@@ -1,6 +1,6 @@
 # pi-vllm — 인터넷 끊긴 H100 노드에서 vLLM 서빙 + pi 에이전트
 
-## v1.4.4
+## v1.4.5
 
 group-volume 에 있는 모델을 vLLM 으로 GPU 에 올리고, pi 코딩 에이전트가 그 모델을 쓰게 하는 묶음.
 인터넷이 없어도 된다(pi 는 Node 없이 도는 리눅스 실행 파일을 넣어 둠, 모든 프로그램은 오프라인 모드).
@@ -65,6 +65,7 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
   - Qwen3-Coder·Qwen3.5 이상: `qwen3_coder` → `hermes` / Qwen2.5·Qwen3: `hermes` / Llama 3: `llama3_json` / Mistral: `mistral` / Gemma 4: `gemma4` / 그 밖: `hermes`.
 - **생각 파서**: Qwen4 → `qwen4`, 없으면 `qwen3`. Qwen3(-2507 Instruct·Coder 제외)·QwQ → `qwen3`, DeepSeek-R1 → `deepseek_r1`.
 - **KV 캐시**: 한 장에 올라가는 가중치가 45GB 를 넘으면 `fp8`(vllm-setting 레포 H100 설정과 같은 이유). `KV_CACHE_DTYPE=` 로 고정 가능.
+- **group-volume 밖에는 지워져도 되는 것만 쓴다**: 새 vllm 환경(`envs/`), 받은 커널 파일(`wheels/`), FlashInfer 컴파일 캐시(`flashinfer/`), 로그, pi 대화 기록, 학습 결과는 모두 `$STORE`(group-volume) 아래. 밖에 쓰는 것은 임시 소켓 폴더 `/tmp/pv-<사용자번호>` 뿐.
 - **저장 위치**: 로그·캐시·pi 대화 기록은 `/group-volume/<사용자>/pi-vllm/` 아래(`logs/`, `runtime/<사용자>/<노드>/`, `pi-agent/`). 이 폴더(코드)에는 쓰지 않는다. 쓸 수 없으면 이 폴더의 `runtime/` 을 쓴다.
 - **오프라인**: `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `VLLM_NO_USAGE_STATS=1`, `PI_OFFLINE=1`. 모델을 받으러 나가지 않는다.
 - 서버는 `127.0.0.1` 에만 연다(같은 노드에서만 접속).
