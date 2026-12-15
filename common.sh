@@ -51,7 +51,26 @@ disp_name() {  # 폴더 이름. HF 캐시 구조(models--Org--Name/snapshots/<�
   echo "$n"; }
 is_llm_dir() {  # config.json + 가중치, 영상 모델(model_index.json) 아님
   [[ -f "$1/config.json" && ! -f "$1/model_index.json" ]] || return 1
-  compgen -G "$1/*.safetensors" >/dev/null || compgen -G "$1/*.bin" >/dev/null; }
+  local g; for g in safetensors bin pt pth ckpt h5 msgpack; do compgen -G "$1/*.$g" >/dev/null && return 0; done; return 1; }
+explain_model_dir() {  # 폴더가 있는데 모델로 못 알아볼 때: 안에 무엇이 있는지와 이유를 보여 준다
+  local d="${1%/}" cfg w part
+  [[ -e "$d" ]] || { red "  $d : 없는 경로"; return; }
+  [[ -d "$d" ]] || { red "  $d : 폴더가 아님"; return; }
+  [[ -r "$d" && -x "$d" ]] || { red "  $d : 읽을 권한이 없음 — $(ls -ld "$d" 2>&1)"; return; }
+  info "  $d 안에 있는 것(위 20개, 전체 크기 $(timeout 60 du -shL "$d" 2>/dev/null | cut -f1)):"
+  ls -la "$d" 2>&1 | sed -n '2,21p' | sed 's/^/    /'
+  cfg="$(timeout 30 find -L "$d" -maxdepth 6 -name config.json 2>/dev/null | head -3)"
+  w="$(timeout 30 find -L "$d" -maxdepth 6 \( -name '*.safetensors' -o -name '*.bin' -o -name '*.pt' -o -name '*.pth' -o -name '*.gguf' \) 2>/dev/null | head -3)"
+  part="$(timeout 30 find -L "$d" -maxdepth 6 \( -name '*.incomplete' -o -name '*.part' -o -name '*.lock' -o -name '*.aria2' \) 2>/dev/null | head -3)"
+  info "  config.json : ${cfg:-없음}"
+  info "  가중치 파일 : ${w:-없음}"
+  [[ -n "$part" ]] && info "  받다 만 파일 : $part"
+  if [[ -z "$cfg" && -z "$w" ]]; then red "  → 모델 파일이 하나도 없음(빈 폴더이거나 다운로드가 안 됨)"
+  elif [[ -z "$w" ]]; then red "  → config.json 은 있는데 가중치 파일이 없음(다운로드가 덜 됨)"
+  elif [[ -z "$cfg" ]]; then red "  → 가중치는 있는데 config.json 이 없음(HF 형식이 아님)"
+  elif [[ "$w" == *.gguf && "$w" != *safetensors* ]]; then red "  → GGUF 파일만 있음: 이 스크립트(transformers·vllm)로는 못 씀"
+  else red "  → config.json 과 가중치가 서로 다른 폴더에 있음: 둘이 같이 있는 폴더를 --model 로 주세요"; fi
+}
 _scan() {  # <깊이> <뿌리들...>
   local depth="$1" root f d; shift
   for root in "$@"; do

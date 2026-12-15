@@ -51,7 +51,20 @@ if (( DRY )); then python3 "$BUNDLE/train.py" --data "$BUNDLE/data" --out "$OUT"
 
 # 모델 찾기 (run_vllm.sh 와 같은 방법: MODEL_DIRS → 없으면 DEEP_DIRS 깊게, HF 캐시 구조도 이름으로 찾음)
 MODEL_PATH="$(resolve_model "$MODEL_NAME")"
-[[ -n "$MODEL_PATH" ]] || { red "모델을 못 찾음: $MODEL_NAME (찾은 곳: $MODEL_DIRS, 깊게: $DEEP_DIRS). 경로로 주세요: ./run_train.sh --model /경로/gemma-3-4b-it"; exit 1; }
+if [[ -z "$MODEL_PATH" ]]; then
+  red "모델을 못 찾음: $MODEL_NAME"
+  # 그 이름의 폴더가 있으면 왜 못 알아보는지 보여 준다
+  if [[ "$MODEL_NAME" == /* ]]; then explain_model_dir "$MODEL_NAME"
+  else
+    w="${MODEL_NAME,,}"; hit=0
+    for root in $MODEL_DIRS; do for d in "$root"/*; do n="${d##*/}"; [[ "${n,,}" == "$w" ]] && { explain_model_dir "$d"; hit=1; }; done; done
+    (( hit )) || info "  그 이름의 폴더가 없음 (찾은 곳: $MODEL_DIRS, 깊게: $DEEP_DIRS)"
+  fi
+  key="${MODEL_NAME##*/}"; key="${key,,}"; key="${key%%-*}"
+  info "지금 바로 쓸 수 있는 '$key' 계열 모델:"
+  while IFS= read -r m; do n="$(disp_name "$m")"; [[ "${n,,}" == *"$key"* ]] && printf '  %-34s %6sGB  ./run_train.sh --model %s\n' "$n" "$(weights_gb "$m")" "$m"; done < <(find_models)
+  exit 1
+fi
 
 # torch·transformers 가 있는 python: TRAIN_PY → vllm venv → PATH
 PY="${TRAIN_PY:-}"
