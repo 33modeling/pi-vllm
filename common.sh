@@ -29,7 +29,14 @@ STATE="$STATE_DIR/$HOSTN-$PORT.env"
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
 export VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1 PI_OFFLINE=1
 export VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S:-3600}"   # 새 vllm 첫 실행은 600초를 넘길 수 있음(Qwen4 레시피)
-export HF_HOME="$RUNTIME/hf" XDG_CACHE_HOME="$RUNTIME/cache" TMPDIR="$RUNTIME/tmp"
+export HF_HOME="$RUNTIME/hf" XDG_CACHE_HOME="$RUNTIME/cache"
+# TMPDIR 은 짧아야 한다: vllm 이 그 안에 유닉스 소켓을 만드는데 전체 경로가 107자를 넘으면 "AF_UNIX path too long" 으로 꺼진다
+_t=""
+for _c in "/tmp/pv-$(id -u)" "/dev/shm/pv-$(id -u)" "$STORE/t"; do
+  if mkdir -p "$_c" 2>/dev/null && [[ -w "$_c" ]]; then _t="$_c"; break; fi
+done
+export TMPDIR="${_t:-$RUNTIME/tmp}"; unset _t _c
+(( ${#TMPDIR} > 55 )) && echo "주의: 임시 폴더 경로가 김($TMPDIR, ${#TMPDIR}자) — vllm 소켓 경로 제한(107자)에 걸릴 수 있음" >&2
 export TRITON_CACHE_DIR="$RUNTIME/cache/triton" TORCHINDUCTOR_CACHE_DIR="$RUNTIME/cache/inductor" VLLM_CACHE_ROOT="$RUNTIME/cache/vllm"
 
 MODEL_DIRS="${MODEL_DIRS:-/rdata/models /group-volume/models /group-volume/$(id -un)/models /group-volume/data/hf_home/hub}"
