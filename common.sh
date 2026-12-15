@@ -208,26 +208,51 @@ ensure_kernels() {  # $1 = vllm 실행 파일. 0 = 준비됨(또는 해당 없�
   fi
   red "  커널을 못 받음(위 오류)"; return 1
 }
-# 마지막 수단: pip 의 nvcc 로 CUDA_HOME 을 만들어 FlashInfer 가 컴파일할 수 있게 한다 (공식 문서에 없는 방법 — 커널 받기로 안 될 때만)
+# 노드에 CUDA 툴킷이 없을 때: pip 의 nvcc 로 CUDA_HOME 을 만들어 FlashInfer 가 커널을 컴파일할 수 있게 한다.
+# FlashInfer(jit/cpp_ext.py)가 찾는 것: $CUDA_HOME/bin/nvcc, $CUDA_HOME/include, -L$CUDA_HOME/lib64 -L$CUDA_HOME/lib64/stubs -lcudart -lcuda, PATH 의 c++·ninja
 ensure_nvcc() {  # $1 = vllm 실행 파일
-  local bin py site cv home nv root d
+  local bin py site cv maj min home nv root d f so t
   bin="$(dirname "$1")"; py="$(vllm_py "$1")"; home="$(dirname "$bin")/cuda-home"
-  if [[ ! -x "$home/bin/nvcc" ]]; then
-    command -v g++ >/dev/null || command -v c++ >/dev/null || { red "  C++ 컴파일러(g++)가 없어서 커널을 컴파일할 수 없음"; return 1; }
+  if [[ ! -f "$home/.ok" ]]; then
+    command -v c++ >/dev/null || command -v g++ >/dev/null || { red "  C++ 컴파일러(c++/g++)가 없어서 커널을 컴파일할 수 없음"; return 1; }
     cv="$("$py" -c 'import torch; print(torch.version.cuda or "")' 2>/dev/null)"
     [[ "$cv" =~ ^([0-9]+)\.([0-9]+) ]] || { red "  torch 의 CUDA 버전을 못 읽음"; return 1; }
-    info "== nvcc(CUDA $cv 컴파일러)를 pip 으로 받는 중"
-    _env_pip "$py" "nvidia-cuda-nvcc-cu${BASH_REMATCH[1]}==${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.*" ninja \
-      || _env_pip "$py" "nvidia-cuda-nvcc-cu${BASH_REMATCH[1]}" ninja || { red "  nvcc 를 못 받음"; return 1; }
+    maj="${BASH_REMATCH[1]}"; min="${BASH_REMATCH[2]}"
+    info "== nvcc(CUDA $maj.$min 컴파일러)를 pip 으로 받는 중 — 이 노드에 CUDA 툴킷이 없어서 필요"
+    if ls "$STORE"/wheels/cuda-nvcc/*.whl >/dev/null 2>&1 && _env_pip "$py" --no-index --find-links "$STORE/wheels/cuda-nvcc" nvidia-cuda-nvcc ninja; then
+      info "  (사람이 올려 둔 파일 $STORE/wheels/cuda-nvcc 로 설치)"
+    elif (( maj >= 13 )); then   # CUDA 13 부터 패키지 이름에 -cu13 이 붙지 않는다
+      _env_pip "$py" "nvidia-cuda-nvcc==$maj.$min.*" ninja || _env_pip "$py" "nvidia-cuda-nvcc>=$maj.0,<$((maj+1))" ninja || { red "  nvcc 를 못 받음"; return 1; }
+    else
+      _env_pip "$py" "nvidia-cuda-nvcc-cu$maj==$maj.$min.*" ninja || _env_pip "$py" "nvidia-cuda-nvcc-cu$maj" ninja || { red "  nvcc 를 못 받음"; return 1; }
+    fi
     site="$("$py" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' 2>/dev/null)"
     nv="$(find "$site/nvidia" -name nvcc -type f 2>/dev/null | head -1)"
-    [[ -n "$nv" ]] || { red "  받은 패키지에 nvcc 가 없음"; return 1; }
-    chmod +x "$nv" 2>/dev/null; root="$(dirname "$(dirname "$nv")")"
-    rm -rf "$home"; mkdir -p "$home/include" "$home/lib64"
+    [[ -n "$nv" ]] || { red "  받은 패키지에 nvcc 가 없음 ($site/nvidia)"; return 1; }
+    root="$(dirname "$(dirname "$nv")")"; chmod +x "$root"/bin/* 2>/dev/null
+    rm -rf "$home"; mkdir -p "$home/include" "$home/lib64/stubs"
     ln -sfn "$root/bin" "$home/bin"; [[ -d "$root/nvvm" ]] && ln -sfn "$root/nvvm" "$home/nvvm"
     for d in "$site"/nvidia/*/include; do [[ -d "$d" ]] && cp -rsf "$d"/. "$home/include/" 2>/dev/null; done
-    for d in "$site"/nvidia/*/lib "$site"/nvidia/*/lib64; do [[ -d "$d" ]] && ln -sf "$d"/* "$home/lib64/" 2>/dev/null; done
+    for d in "$site"/nvidia/*/lib "$site"/nvidia/*/lib64; do
+      [[ -d "$d" ]] || continue
+      for f in "$d"/*.so*; do [[ -e "$f" ]] && ln -sf "$f" "$home/lib64/"; done
+    done
+    # 링크용 이름: libcudart.so (pip 에는 libcudart.so.13 만 있음), libcuda.so (드라이버의 libcuda.so.1)
+    if [[ ! -e "$home/lib64/libcudart.so" ]]; then
+      so="$(ls "$home"/lib64/libcudart.so.* 2>/dev/null | head -1)"; [[ -n "$so" ]] && ln -sf "$so" "$home/lib64/libcudart.so"
+    fi
+    so="$(ldconfig -p 2>/dev/null | awk '/libcuda\.so\.1/ {print $NF; exit}')"
+    [[ -z "$so" ]] && so="$(ls /usr/lib/x86_64-linux-gnu/libcuda.so.1 /usr/lib64/libcuda.so.1 /usr/local/nvidia/lib64/libcuda.so.1 /usr/lib/libcuda.so.1 2>/dev/null | head -1)"
+    [[ -n "$so" ]] && ln -sf "$so" "$home/lib64/stubs/libcuda.so"
+    # 실제로 컴파일·링크가 되는지 작은 파일로 확인 (FlashInfer 와 같은 방식)
+    t="$(mktemp -d)"; printf '#include <cuda_runtime.h>\n__global__ void k(float* x){ x[0] = 1.f; }\nint f(){ return (int)cudaSuccess; }\n' > "$t/a.cu"
+    if ! ( cd "$t" && "$home/bin/nvcc" --std=c++20 -c a.cu -o a.o -I"$home/include" >"$t/log" 2>&1 \
+           && "${CXX:-c++}" a.o -shared -L"$home/lib64" -L"$home/lib64/stubs" -lcudart -lcuda -o a.so >>"$t/log" 2>&1 ); then
+      red "  nvcc 는 받았지만 시험 컴파일이 실패함:"; tail -n 12 "$t/log" >&2; rm -rf "$t"; return 1
+    fi
+    rm -rf "$t"; : > "$home/.ok"
+    info "  ✓ nvcc 준비됨: $("$home/bin/nvcc" --version 2>/dev/null | grep -o 'release [0-9.]*' | head -1), 시험 컴파일·링크 통과"
   fi
   export CUDA_HOME="$home" CUDA_PATH="$home" PATH="$home/bin:$bin:$PATH"
-  info "  ✓ CUDA_HOME=$home"
+  export FLASHINFER_NVCC="$home/bin/nvcc"
 }

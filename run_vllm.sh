@@ -294,8 +294,9 @@ except Exception: print("")' 2>/dev/null; }
 KSTEP=0; KERNELS_NEW=0
 # 우리가 깐 새 vllm 이고 이 노드에 nvcc 가 없으면, 띄우기 전에 미리 빌드된 커널부터 준비
 if [[ "$VLLM_BIN" == "$STORE"/envs/* ]] && ! command -v nvcc >/dev/null 2>&1 && [[ ! -x "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" ]]; then
-  [[ -x "$(dirname "$VLLM_BIN")/../cuda-home/bin/nvcc" ]] && ensure_nvcc "$VLLM_BIN"
-  ensure_kernels "$VLLM_BIN" || red "  (커널 없이 일단 띄워 봄)"
+  ensure_kernels "$VLLM_BIN" || red "  (미리 빌드된 커널 없이 진행)"
+  # 미리 빌드된 커널만으로는 Qwen4 용 일부 커널이 빠져 있어 그 자리에서 컴파일한다 → nvcc 도 미리 준비
+  ensure_nvcc "$VLLM_BIN" && KSTEP=2 || red "  (nvcc 없이 일단 띄워 봄)"
 fi
 ti=0; tries=0
 while (( ti < ${#TOOLS_TRY[@]} )); do
@@ -319,9 +320,9 @@ while (( ti < ${#TOOLS_TRY[@]} )); do
     if grep -qaE "Could not find nvcc|nvcc: (command )?not found|No such file or directory: .?nvcc" "$LOG" && (( KSTEP < 2 )); then
       red "  FlashInfer 가 커널을 컴파일하려는데 이 노드에 CUDA 컴파일러(nvcc)가 없어서 꺼짐 → 자동으로 준비하고 다시 띄움"
       mv -f "$LOG" "$LOG.fail$tries"
-      if (( KSTEP == 0 && ! KERNELS_NEW )); then KSTEP=1; FORCE_KERNELS=1 ensure_kernels "$VLLM_BIN" && (( KERNELS_NEW )) && { sleep 3; continue; }; fi
-      KSTEP=2; ensure_nvcc "$VLLM_BIN" && { sleep 3; continue; }
-      red "== 커널도 못 받고 nvcc 도 준비 못 함. 위 오류를 보내 주세요."; exit 1
+      KSTEP=2; rm -f "$(dirname "$(dirname "$VLLM_BIN")")/cuda-home/.ok"
+      ensure_nvcc "$VLLM_BIN" && { sleep 3; continue; }
+      red "== nvcc 를 준비하지 못함. 위 오류를 보내 주세요."; exit 1
     fi
     if grep -qaiE "$ARG_RE" "$LOG" && (( Q4 && RECIPE_EXTRAS )); then
       red "  이 vllm 이 레시피 옵션 일부를 모름 → 그 옵션을 빼고 다시 띄움"; info "$why"
