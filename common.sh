@@ -141,6 +141,54 @@ _env_pip() {  # $1 = 그 환경의 python, 나머지 = 깔 것
     if [[ -n "$uv" ]]; then "$uv" pip install --python "$py" ${PIP_INDEX_URL:+--index-url "$PIP_INDEX_URL"} "$@"
     else "$py" -m pip install ${PIP_INDEX_URL:+-i "$PIP_INDEX_URL"} "$@"; fi )
 }
+# flashinfer.ai(휠 목록)이 막힌 노드용: 같은 파일이 GitHub(flashinfer-ai/flashinfer Releases)에 있으므로 거기서 직접 받는다.
+# 받은 파일은 $STORE/wheels/flashinfer-<버전>/ 에 둔다 — 사람이 그 폴더에 파일을 올려 둬도 그대로 쓴다.
+_FI_SHA="
+flashinfer_cubin-0.7.6.post1-py3-none-any.whl 7ff64fe6c98280d915f84e2b25b5f9320d51e7b1eccb14002bd9a2173413e72d
+flashinfer_jit_cache-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl 85b8e689e0fb087bd36459b1ed293a7298b584b20620b01dac7b86188f7809fb
+flashinfer_jit_cache_sm90a-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl 37e1ab6b0db53e4863c40a8b06f13434aba3bbb645c2b02b93230fc80fe5b4c0
+"
+_fi_wheels() {  # $1 = python. 이 환경·이 GPU 에 필요한 휠 파일 이름 3개를 출력
+  local py="$1" ver cv cu cap sm
+  ver="$("$py" -c 'import importlib.metadata as m; print(m.version("flashinfer-python"))' 2>/dev/null)"
+  cv="$("$py" -c 'import torch; print(torch.version.cuda or "")' 2>/dev/null)"
+  [[ -n "$ver" && "$cv" =~ ^([0-9]+)\.([0-9]+) ]] || return 1
+  cu=""; for c in 135 134 130 129; do (( BASH_REMATCH[1]*10 + BASH_REMATCH[2] >= c )) && { cu="cu$c"; break; }; done
+  [[ -n "$cu" ]] || return 1
+  cap="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ')"
+  case "$cap" in 8.0) sm=sm80 ;; 8.9) sm=sm89 ;; 9.0) sm=sm90a ;; 10.0) sm=sm100a ;; 10.3) sm=sm103a ;; 12.0) sm=sm120f ;; 12.1) sm=sm121a ;; *) sm=sm90a ;; esac
+  echo "flashinfer_cubin-$ver-py3-none-any.whl"
+  echo "flashinfer_jit_cache-$ver+$cu-cp39-abi3-manylinux_2_28_x86_64.whl"
+  echo "flashinfer_jit_cache_$sm-$ver+$cu-cp39-abi3-manylinux_2_28_x86_64.whl"
+}
+_kernels_from_github() {  # $1 = vllm 실행 파일
+  local py ver dir f want got ok=1 base
+  py="$(vllm_py "$1")"
+  ver="$("$py" -c 'import importlib.metadata as m; print(m.version("flashinfer-python"))' 2>/dev/null)"
+  mapfile -t FI_FILES < <(_fi_wheels "$py"); (( ${#FI_FILES[@]} == 3 )) || { red "  flashinfer·torch 버전을 못 읽음"; return 1; }
+  dir="${FI_WHEELS:-$STORE/wheels/flashinfer-$ver}"; mkdir -p "$dir"
+  base="${FI_BASE:-https://github.com/flashinfer-ai/flashinfer/releases/download/v$ver}"
+  info "  flashinfer.ai 가 막혀 있어 GitHub Releases 에서 직접 받음 → $dir"
+  for f in "${FI_FILES[@]}"; do
+    want="$(awk -v f="$f" '$1==f {print $2}' <<< "$_FI_SHA")"
+    if [[ -s "$dir/$f" ]]; then
+      got="$(sha256sum "$dir/$f" | cut -c1-64)"
+      if [[ -z "$want" || "$got" == "$want" ]]; then info "    있음: $f"; continue; fi
+      info "    덜 받아졌거나 다른 파일 → 이어서 받음: $f"
+    fi
+    info "    받는 중: $f"
+    curl -fL --retry 3 --retry-delay 5 -C - --progress-bar -o "$dir/$f" "$base/${f//+/%2B}" || curl -fL --retry 2 -o "$dir/$f" "$base/$f" \
+      || { red "    못 받음: $f"; ok=0; continue; }
+    got="$(sha256sum "$dir/$f" | cut -c1-64)"
+    [[ -z "$want" || "$got" == "$want" ]] || { red "    받은 파일이 원본과 다름(sha256): $f"; rm -f "$dir/$f"; ok=0; }
+  done
+  if (( ! ok )); then
+    red "  이 노드에서 GitHub Releases 다운로드도 안 됨. 아래 3개 파일을 $dir/ 에 올려 두고 다시 실행하면 그대로 씀:"
+    printf '    %s\n' "${FI_FILES[@]}" >&2
+    return 1
+  fi
+  _env_pip "$py" --no-deps "${FI_FILES[@]/#/$dir/}"
+}
 ensure_kernels() {  # $1 = vllm 실행 파일. 0 = 준비됨(또는 해당 없음), 1 = 못 받음
   local bin fi ver mark
   bin="$(dirname "$1")"; fi="$bin/flashinfer"
@@ -149,10 +197,11 @@ ensure_kernels() {  # $1 = vllm 실행 파일. 0 = 준비됨(또는 해당 없�
   ver="$("$(vllm_py "$1")" -c 'import importlib.metadata as m; print(m.version("flashinfer-python"))' 2>/dev/null)"
   mark="$bin/.kernels-ok-${ver:-x}"
   [[ -f "$mark" && "${FORCE_KERNELS:-0}" != 1 ]] && return 0
-  info "== FlashInfer 미리 빌드된 커널 받는 중 (처음 한 번, 몇 분) — 이 노드에 CUDA 컴파일러(nvcc)가 없어서 필요"
-  if ( unset HF_HUB_OFFLINE TRANSFORMERS_OFFLINE HF_DATASETS_OFFLINE PIP_NO_INDEX
+  info "== FlashInfer 미리 빌드된 커널 받는 중 (처음 한 번, 약 2GB) — 이 노드에 CUDA 컴파일러(nvcc)가 없어서 필요"
+  # 1) 사람이 올려 둔 파일이나 GitHub Releases (flashinfer.ai 가 막힌 노드에서도 됨)  2) FlashInfer 공식 명령
+  if _kernels_from_github "$1" || ( unset HF_HUB_OFFLINE TRANSFORMERS_OFFLINE HF_DATASETS_OFFLINE PIP_NO_INDEX
        export PATH="$bin:$STORE/envs/_uv/bin:$PATH" VIRTUAL_ENV="$(dirname "$bin")" UV_CACHE_DIR="$STORE/cache/uv" PIP_CACHE_DIR="$STORE/cache/pip" UV_LINK_MODE=copy
-       "$fi" download-kernels --mode minimal || "$fi" download-kernels --mode minimal --nightly || "$fi" download-kernels || "$fi" download-kernels --nightly ); then
+       "$fi" download-kernels --mode minimal >"$TMPDIR/fi-dl.log" 2>&1 || { tail -n 6 "$TMPDIR/fi-dl.log" >&2; false; } ); then
     : > "$mark"; KERNELS_NEW=1; info "  ✓ 커널 준비됨"; return 0
   fi
   red "  커널을 못 받음(위 오류)"; return 1
