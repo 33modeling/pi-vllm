@@ -20,6 +20,12 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 
 `run_vllm.sh` 는 백그라운드로 띄우고 준비될 때까지 기다린 뒤 끝난다. 이 화면에서 로그를 보며 돌리려면 `--fg`.
 
+## 실험 점검 (pi 에게 맡기기)
+
+`python3 monitor.py` 한 번으로 switch V9, OPD, SFT-Diffusion 세 실험의 진행과 문제를 함께 본다. 실험 쪽은 읽기만 한다.
+판정 규칙, 원인 찾는 순서, 보고 형식은 [MONITOR.md](MONITOR.md) 에 있다. pi 에게는 이렇게 시킨다: `MONITOR.md 읽고 그대로 30분마다 점검해`.
+점검 기록은 `$STORE/monitor/` 에 쌓인다.
+
 ## GPU 나눠 쓰기 (settings.env)
 - `GPUS=0,1`: 서빙(`run_vllm.sh`, `./qwen4`)은 1·2번째 GPU 에 나눠 올린다(TP 2).
 - `TRAIN_GPUS=2,3`: 학습(`run_train.sh`)은 3·4번째 GPU 에서 장마다 하나씩 돈다(seed 만 다른 같은 실험).
