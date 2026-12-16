@@ -299,7 +299,7 @@ def worker_codes(kind, root):
 
 
 def saved_questions(root):
-    """switch V9 평가가 문항마다 저장한 줄(코드 06c3e2d 부터): (전체, 최근 1시간에 늘어난 파일이 있는지, 마지막 저장 시각)."""
+    """switch V9 평가가 저장한 줄(약 1시간마다, 코드 e717cb9 부터): (전체, 최근 1시간에 늘어난 파일이 있는지, 마지막 저장 시각)."""
     n, last = 0, None
     for f in root.glob("*/evaluations/partial/*/rank*.jsonl"):
         try:

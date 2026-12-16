@@ -96,9 +96,9 @@ python3 monitor.py        # 이 폴더(pi-vllm)에서. 1~5분 걸릴 수 있다
 1. 도는 작업이 언제 시작했는지, 같은 작업을 몇 번 시작했는지 본다.
    - switch V9: `/group-volume/<계정>/offpolicy-misranking/v9/.state/starts/<작업>.jsonl` 의 줄 수와 노드 이름
    - OPD, SFT-Diffusion: `grep -h "start <작업> " <로그 폴더>/queue-*.log`
-2. 그 작업이 한 번에 걸리는 시간과 노드가 살아 있는 시간을 비교한다. 작업이 더 길면 매번 처음부터 되풀이할 수 있다.
+2. 운영자가 노드를 8~10시간마다 끈다(노드마다 다르고 3시간일 수도 있다). 모든 긴 작업은 약 1시간마다 저장하고 다음 노드에서 이어 한다. 한 번 꺼질 때 잃는 양은 약 1시간이 정상이고, 그보다 많이 잃거나 처음부터 다시 하면 문제로 보고한다.
 3. 로그 끝의 진행 숫자를 30분 간격으로 두 번 읽는다. 늘면 느린 것이고, 그대로면 멈춘 것이다.
-4. switch V9 평가는 점검 화면의 `평가가 저장한 문항` 을 본다. 이 수가 늘면 다시 시작이 반복돼도 진행 중이다(W9). `저장한 문항 없음` 이면 옛 코드로 돌아 매번 첫 문항부터 하는 것이므로 "사람이 `git pull` 해야 함"이라고 보고한다.
+4. switch V9 평가는 점검 화면의 `평가가 저장한 문항` 을 본다. 이 수가 늘면 다시 시작이 반복돼도 진행 중이다(W9). `저장한 문항 없음` 이면 옛 코드로 돌아 매번 첫 문항부터 하는 것이므로 "사람이 `git pull` 해야 함"이라고 보고한다. 저장은 약 1시간마다 하므로 1시간 반 이상 간격으로 비교한다.
 5. 다시 시작했을 때 앞의 진행에서 이어지는지(`resume`, 저장된 update, 저장된 문항 수) 로그에서 확인한다.
 
 ### 4절 3번. 일하는 노드가 없음 (P1)
@@ -164,7 +164,8 @@ tail -n 5 $V/.state/stage-failures.jsonl
 |---|---|---|
 | `[v9] <시각> <노드> stage=x20 cohort=qwen_mbpp task=...` | 작업 시작 | 이 줄과 로그가 멈춘 시각의 차이가 그 시도의 길이다 |
 | `model+LoRA ready; starting evaluate run` | 모델을 다 올림 | 이 줄이 없으면 올리는 중이거나 거기서 막힘 |
-| `V9 child: evaluation saves every finished question` | 문항마다 저장하는 새 코드(`06c3e2d` 이후) | X20 시작 뒤에 이 줄이 없으면 옛 코드다 |
+| `V9 child: evaluation saves its finished questions about once an hour` | 이어 하는 새 코드(`e717cb9` 이후) | `saves every finished question` 은 그 전 코드(`06c3e2d`)로, 이것도 이어 한다. 둘 다 없으면 옛 코드다 |
+| `V9 child: long scoring and cache blocks save about once an hour` | 학습 안의 긴 구간도 이어 함(`e717cb9` 이후) | `V9 update resumes: rank 0 reuses N of M` 이 이어받은 양이다 |
 | `V9 evaluation resumes: rank 0 reuses N of M` | 앞 시도의 N 문항을 이어받음 | N 이 시도마다 커지는지 |
 | `PROGRESS ... records=N`, `question N of M` | 진행 숫자. 1분마다, 5문항마다 | 30분 간격으로 두 번 읽어 비교 |
 | `resumes from saved update N` | 학습이 N 부터 이어짐 | N 이 시도마다 커지는지. 같으면 저장 전에 계속 죽는 것 |
@@ -188,15 +189,15 @@ tail -n 5 $V/.state/stage-failures.jsonl
 | `SIGKILL` | 노드의 메모리 부족이나 강제 종료 | 같은 노드의 다른 작업도 죽었는지 |
 | `SIGTERM` 만 있음 | 다른 rank 가 먼저 죽은 결과이거나 노드 회수 | 이것을 원인으로 적지 않는다 |
 
-**X20 판단.** Qwen X20 평가는 끝난 적이 없어 한 번에 걸리는 시간을 모른다(4.2시간은 OLMo 의 시간이다). 이렇게 가른다.
+**X20 판단.** 응답 8개 평가의 측정값(15.5 GPU시간)으로 계산하면 Qwen MBPP X20(응답 32개)은 노드 하나에서 약 15시간이다. 8~10시간마다 꺼지면 평가 하나에 노드가 2~3번 필요하므로, 시작 횟수가 늘어나는 것만으로는 문제가 아니다. status 의 `continues` 줄에 저장된 문항 수가 나온다. 이렇게 가른다.
 
 | `partial` 줄 수 | 시작 횟수 | 결론 |
 |---|---|---|
 | 늘어남 | 늘어남 | 노드는 자주 꺼지지만 진행 중 |
 | 늘어남 | 그대로 | 정상, 오래 걸릴 뿐 |
 | 파일 없음 | 늘어남 | 옛 코드로 되풀이. 사람이 `git pull` 해야 한다고 보고 |
-| 파일은 있는데 1시간 넘게 그대로 | 늘어남 | 한 문항도 끝내기 전에 꺼짐. 시도의 길이와 모델 올리는 시간을 보고 |
-| 파일은 있는데 1시간 넘게 그대로 | 그대로 | 멈춤 의심. `PROGRESS` 줄과 GPU 사용률(`nvidia-smi`, 그 노드에서만)을 보고 |
+| 파일은 있는데 2시간 넘게 그대로 | 늘어남 | 저장하기 전에 꺼짐(시도가 1시간보다 짧음). 시도의 길이와 모델 올리는 시간을 보고 |
+| 파일은 있는데 2시간 넘게 그대로 | 그대로 | 멈춤 의심. `PROGRESS` 줄과 GPU 사용률(`nvidia-smi`, 그 노드에서만)을 보고 |
 
 평가 하나의 남은 양은 `partial` 폴더 하나의 줄 수를 전체 문항 수(로그의 `of M` 을 rank 수만큼 곱한 값)와 비교한다.
 
@@ -245,7 +246,7 @@ cat $R/queue-logs/*.jsonl | python3 -c "import sys,json;r=sorted((json.loads(l) 
 
 **느려졌을 때(W1)** 순서대로 가른다: 일하는 노드 수가 줄었나 → 남은 작업이 긴 종류인가(`최근 끝난 작업` 의 시간과 종류를 하루 전과 비교) → GPU 2장이 필요한 작업만 남았는데 그런 워커가 없나(status 에 `need 2 GPUs`) → 앞 작업을 기다리나(`--full` 의 `waiting for an earlier step`).
 
-**X20 과 같은 문제가 생길 수 있는 작업.** 학습은 16 step 마다 저장하고 이어 한다. 평가는 다 끝나야 저장하므로 중간에 꺼지면 처음부터 다시 한다. 대부분 짧아 문제가 없지만, 생각 모드 평가(이름에 `+think` 가 있는 `start+think`, `.../eval`, `.../curve`)는 예상이 최대 4.8시간이다. 이 작업의 시작 횟수가 3번을 넘고 `done` 이 없으면 "중간 저장이 없는 평가가 되풀이됨"이라고 보고한다.
+**중간 저장.** 학습은 16 step 마다, 평가와 교사 표본 생성은 약 1시간마다 `<이름>.partial.jsonl` 에 저장하고 이어 한다(`df79ca8` 이후). 이어받으면 로그에 `sampling continues: N of M responses were saved` 가 나온다. 생각 모드 평가(`+think`)는 예상이 최대 4.8시간이다. 시작이 3번을 넘는데 이 줄이 없으면 옛 코드로 되풀이하는 것이므로 보고한다.
 
 ### 5-3. SFT-Diffusion (sft-diffusion-rl)
 
@@ -289,7 +290,7 @@ cat $R/queue-logs/*.jsonl | python3 -c "import sys,json,collections;c=collection
 **"실험 수가 그대로"일 때.** 준비 작업 수를 하루 전과 비교한다. 늘면 정상이다. 준비가 멈췄으면 준비 단계 줄(`generation`, `selection`, `pilot`)에서 `STOPPED` 나 `error:` 가 있는 단계를 찾는다. `waits for <단계>` 는 기다리는 쪽이므로 그 앞 단계가 원인이다.
 준비가 다 끝났는데 실험이 안 늘면 `pilot/decide` 와 `select` 의 `COMPLETE.json` 이 있는지, `sft` 와 `grpo` 작업이 시작됐는지 본다.
 
-**중간 저장.** 생성은 묶음마다 `partial.jsonl` 에, 학습은 25 step 마다 `latest.pt` 에, 판정은 `judgments.jsonl` 에 저장하고 이어 한다. 평가는 끝나야 저장한다(예상 1시간 안팎).
+**중간 저장.** 생성은 약 1시간마다 `chunks.jsonl`, 블록이 끝나면 `partial.jsonl` 에, 평가는 약 1시간마다 `<이름>.partial.jsonl` 에, 학습은 25 step 마다 `latest.pt` 에, 판정은 `judgments.jsonl` 에 저장하고 이어 한다(생성과 평가는 `6c2c0ed` 이후). 이어받으면 로그에 `sampling continues: N ...` 이 나온다.
 
 **되풀이한 실패의 전례(12-09~12-15).** 두 버그로 작업이 멈췄는데 노드가 시작할 때마다 실패 기록이 지워져 엿새 동안 같은 작업을 다시 했다. `a9ce5db` 에서 고쳤다. 같은 오류가 날짜를 바꿔 계속 나오면 횟수가 작아도 되풀이로 보고한다.
 
@@ -348,12 +349,12 @@ SFT-Diffusion: 정상 | 실험 31/170, 준비 1,468/2,423 (60.6%) | 최근 6시�
 
 | 모습 | 원인 | 상태 |
 |---|---|---|
-| switch V9 X20 qwen_mbpp 평가가 계속 돌기만 하고 끝나지 않음 (12-16) | 노드가 평가보다 먼저 꺼지고, 다시 시작하면 처음 문항부터 했다. 4.2시간은 끝난 OLMo 평가의 시간이고, Qwen 평가는 끝난 적이 없어 걸리는 시간을 모른다 | 코드 `06c3e2d` 부터 끝낸 문항 다음부터 이어 한다. 코드 폴더에 `git pull` 을 받으면 그 뒤에 시작하는 평가부터 적용된다 |
+| switch V9 X20 qwen_mbpp 평가가 계속 돌기만 하고 끝나지 않음 (12-16) | 한 번에 약 15시간 걸리는데(측정 비용으로 계산) 노드는 8~10시간마다 꺼지고, 다시 시작하면 처음 문항부터 했다 | 코드 `e717cb9` 부터 약 1시간마다 저장하고 이어 한다. 코드 폴더에 `git pull` 을 받으면 그 뒤에 시작하는 평가부터 적용된다 |
 | switch V9 X12 MATH 65개가 `ZeroDivisionError` 로 실패 | 해당 문항이 없는 평가를 0 으로 나눴다 | 코드 `67d9ede`, `c679f89` 에서 고침. 적용된 뒤에도 같은 오류가 나면 새 문제로 보고 |
 | switch V9 X15 1개 멈춤 | 확인 안 됨 | 실패 기록의 오류 문구를 찾아 보고 |
 | SFT-Diffusion 실험 수가 하루 가까이 그대로 | 준비 작업(데이터 생성)이 먼저 돈다 | 정상. 준비 작업 수로 판단 |
-| OPD 생각 모드 평가(`+think`)가 되풀이될 수 있음 | 예상 최대 4.8시간인데 중간 저장이 없음(코드에서 확인, 실제 발생은 확인 안 됨) | 시작 횟수를 지켜봄 |
+| OPD, SFT-Diffusion 평가와 Dream 생성이 노드가 꺼지면 처음부터 다시 함 (12-17) | 끝에서만 저장했다 | OPD `df79ca8`, SFT-Diffusion `6c2c0ed` 부터 약 1시간마다 저장하고 이어 한다 |
 | OPD 완료 속도가 크게 떨어짐 (12-16) | 같은 시간에 노드가 24~36개에서 15~18개로 줄었다. 긴 작업만 남았는지는 확인 안 됨 | 완료가 이어지면 주의로만 둔다 |
 
-코드가 적용됐는지는 코드 폴더에서 확인한다: `git merge-base --is-ancestor 06c3e2d HEAD && echo 적용됨`.
+코드가 적용됐는지는 각 코드 폴더에서 확인한다: switch V9 `git merge-base --is-ancestor e717cb9 HEAD && echo 적용됨`, OPD 는 `df79ca8`, SFT-Diffusion 은 `6c2c0ed` 로 바꿔 쓴다.
 이미 돌고 있는 작업은 시작할 때의 코드를 쓴다. switch V9 의 GPU 작업은 시작할 때마다 폴더의 코드를 새로 읽는다.
