@@ -74,7 +74,7 @@ python3 monitor.py        # 이 폴더(pi-vllm)에서. 1~5분 걸릴 수 있다
 ### 4절 1번. 실패한 작업 (P3, P4)
 
 1. 점검 화면의 `기록` 파일을 연다: `python3 -m json.tool <파일> | tail -n 60`. 오류 문구와 위치(파일:줄)가 있다.
-2. 오류가 `exit code 1` 뿐이면 그 노드의 작업 로그에서 첫 오류를 찾는다(로그 위치는 아래 표).
+2. 오류가 `exit code 1` 뿐이면 그 노드의 작업 로그에서 첫 오류를 찾는다(아래 '어떤 로그를 보나').
    `grep -n "Traceback\|Error\|FAILED" <로그> | tail -n 20`
    여러 GPU 로 도는 작업은 먼저 죽은 쪽의 오류가 원인이고, 뒤따르는 SIGTERM 은 결과다.
 3. 코드 폴더에서 그 줄을 읽는다(읽기만): `sed -n '80,100p' <코드 폴더>/<파일>`.
@@ -109,13 +109,29 @@ python3 monitor.py        # 이 폴더(pi-vllm)에서. 1~5분 걸릴 수 있다
 
 점검 화면의 `할 일` 에 적힌 명령을 그대로 한 번 실행하고, 나온 문구를 원문대로 보고한다.
 
-### 로그 위치
+### 어떤 로그를 보나
 
-| 실험 | 작업 로그 | 실패 기록 |
+점검 화면의 `볼 로그` 에 지금 도는 작업의 로그 전체 경로와 `tail` 명령이 나온다. 그 줄을 그대로 실행한다.
+`볼 로그` 가 없으면(도는 작업이 없거나 노드가 꺼짐) 아래 명령으로 가장 최근 로그를 연다. `<계정>` 은 점검 화면의 `기록:` 경로에 있는 이름이다.
+
+| 실험 | 가장 최근 작업 로그 | 실패 기록 폴더 |
 |---|---|---|
-| switch V9 | `offpolicy-misranking/v9/logs/worker-<노드>-*.log` | `offpolicy-misranking/v9/.state/failures/` |
-| OPD | `opd-grid/logs/queue-<노드>-gpu*.log` | `opd-grid/runs-grid/.failures/` |
-| SFT-Diffusion | `sft-diffusion-rl/logs/queue-<노드>-gpu*.log` | `sft-diffusion-rl/runs/.failures/` |
+| switch V9 | `ls -t /group-volume/<계정>/offpolicy-misranking/v9/logs/worker-*.log \| head -3` | `/group-volume/<계정>/offpolicy-misranking/v9/.state/failures/` |
+| OPD | `ls -t /group-volume/<계정>/opd-grid/logs/queue-*.log \| head -3` | `/group-volume/<계정>/opd-grid/runs-grid/.failures/` |
+| SFT-Diffusion | `ls -t /group-volume/<계정>/sft-diffusion-rl/logs/queue-*.log \| head -3` | `/group-volume/<계정>/sft-diffusion-rl/runs/.failures/` |
+
+로그에서 찾을 줄:
+
+| 실험 | 줄 | 뜻 |
+|---|---|---|
+| switch V9 | `stage=x20 cohort=qwen_mbpp task=...` | 작업 시작. 같은 task 가 여러 로그에 있으면 되풀이 |
+| switch V9 | `evaluation saves every finished question` | 문항마다 저장하는 새 코드로 돌고 있음. X20 작업 시작 뒤에 이 줄이 없으면 옛 코드 |
+| switch V9 | `evaluation resumes: rank 0 reuses N of M` | 앞에서 끝낸 N 문항을 이어받음 |
+| switch V9 | `question N of M`, `PROGRESS ... records=N` | 진행 숫자. 늘면 진행 중 |
+| switch V9 | `busy on another node or interrupted (resumable)` | 다른 노드가 하고 있거나 중단됨. 오류가 아님 |
+| switch V9 | `FAILED rc=` | 실패. 그 위쪽의 첫 `Traceback` 을 읽는다 |
+| OPD, SFT-Diffusion | `start <작업>`, `done  <작업>` | 시작, 완료 |
+| OPD, SFT-Diffusion | `FAIL  <작업>` | 실패. 오류 문구가 같은 줄에 있다 |
 
 ## 5. 보고
 

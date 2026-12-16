@@ -254,6 +254,40 @@ def running_tasks(kind, root):
     return out
 
 
+def logs_to_read(kind, root, work):
+    """지금 작업이 도는 노드의 작업 로그: (작업, 노드, 로그 전체 경로, 마지막 기록 시각), 오래 조용한 것부터."""
+    out = []
+    if kind == "v9":
+        for f in (root / ".state" / "running").glob("*.json"):
+            d = read_json(f)
+            beat = read_json(root / ".state" / "workers" / f"{d.get('host')}-{d.get('pid')}.json") if d else None
+            if beat and NOW - beat.get("at", 0) < 300 and d.get("log"):
+                out.append((d.get("task_id") or f.stem, d.get("host"), Path(d["log"])))
+    else:
+        for task, host, _ in running_tasks(kind, root):
+            files = sorted((work / "logs").glob(f"queue-{host}-gpu*.log"), key=lambda p: p.stat().st_mtime)
+            hit = [p for p in files if f"start {task} (" in tail_text(p)]
+            if hit or files:
+                out.append((task, host, (hit or files)[-1]))
+    rows = []
+    for task, host, path in out:
+        try:
+            rows.append((task, host, str(path), path.stat().st_mtime))
+        except OSError:
+            rows.append((task, host, str(path), None))
+    return sorted(rows, key=lambda x: x[3] or 0)
+
+
+def tail_text(path, limit=1 << 20):
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, 2)
+            fh.seek(max(0, fh.tell() - limit))
+            return fh.read().decode(errors="replace")
+    except OSError:
+        return ""
+
+
 def worker_codes(kind, root):
     codes = {}
     if kind == "queue":
@@ -395,6 +429,7 @@ def judge(spec, repo, work, root, prev):
         if done:
             r["facts"].append(f"끝난 작업(준비 작업 포함): 최근 6시간 {n6}개, 최근 24시간 {n24}개, 마지막 완료 "
                               f"{kst(done[-1][0])} KST({ago(NOW - done[-1][0])} 전)")
+        r["logs"] = logs_to_read(spec["kind"], root, work)
         left = box["left"] if box else 1
         saving = False
         if spec["kind"] == "v9":
@@ -560,6 +595,11 @@ def render(results, rows, others, where):
             out.append("  발견한 문제 없음")
         for level, rule, what, proof, todo in r["findings"]:
             out += [f"  [{level} {rule}] {what}", f"      근거: {proof}", f"      할 일: {todo}"]
+        if r.get("logs"):
+            out.append("  볼 로그(도는 작업, 오래 조용한 것부터):")
+            for task, host, path, at in r["logs"][:3]:
+                out.append(f"      {task} @{host}, 마지막 기록 " + (f"{ago(NOW - at)} 전" if at else "파일 없음"))
+                out.append(f"      tail -n 80 {path}")
         if len(others.get(r["key"], [])) > 1:
             out.append(f"  코드 폴더가 여러 개: {others[r['key']][0]} 사용, 나머지 {', '.join(map(str, others[r['key']][1:4]))}")
         elif r["repo"]:
