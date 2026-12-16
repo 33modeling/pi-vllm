@@ -264,6 +264,18 @@ def worker_codes(kind, root):
     return codes
 
 
+def saved_questions(root):
+    """switch V9 평가가 문항마다 저장한 줄(코드 06c3e2d 부터): (전체, 최근 1시간에 늘어난 파일이 있는지, 마지막 저장 시각)."""
+    n, last = 0, None
+    for f in root.glob("*/evaluations/partial/*/rank*.jsonl"):
+        try:
+            n += f.read_bytes().count(b"\n")
+            last = max(last or 0, f.stat().st_mtime)
+        except OSError:
+            continue
+    return n, last
+
+
 def last_error_line(text):
     rows = [x.strip() for x in str(text or "").splitlines() if x.strip()]
     hit = [x for x in rows if re.match(r"^[\w.]*(Error|Exception|Interrupt)\b", x)]
@@ -384,6 +396,13 @@ def judge(spec, repo, work, root, prev):
             r["facts"].append(f"끝난 작업(준비 작업 포함): 최근 6시간 {n6}개, 최근 24시간 {n24}개, 마지막 완료 "
                               f"{kst(done[-1][0])} KST({ago(NOW - done[-1][0])} 전)")
         left = box["left"] if box else 1
+        saving = False
+        if spec["kind"] == "v9":
+            n, last = saved_questions(root)
+            r["saved"] = n
+            saving = bool(last and NOW - last < H)
+            r["facts"].append(f"평가가 저장한 문항 {n:,}개, 마지막 저장 {kst(last)} KST({ago(NOW - last)} 전)" if last else
+                              "평가가 저장한 문항 없음: 이어하기 코드(06c3e2d)로 돈 평가가 아직 없음")
         if left and done and live:
             longest = max(d[1] for d in done[-50:])
             limit = max(STALL_HOURS, 2 * longest)
@@ -391,8 +410,11 @@ def judge(spec, repo, work, root, prev):
             oldest = max(((NOW - t) / H for _, _, t in live if isinstance(t, (int, float))), default=0)
             if idle > limit:
                 names = ", ".join(f"{a} @{b}" for a, b, _ in live[:3])
-                add(BAD, "P2", f"작업 {len(live)}개가 도는데 {idle:.1f}시간째 끝난 작업이 없음(최근 작업 최장 {longest:.1f}시간)",
+                add(WARN if saving else BAD, "W9" if saving else "P2",
+                    f"작업 {len(live)}개가 도는데 {idle:.1f}시간째 끝난 작업이 없음(최근 작업 최장 {longest:.1f}시간)"
+                    + ("; 평가 문항은 저장되고 있음" if saving else ""),
                     f"도는 작업: {names}; 가장 오래된 시작 {oldest:.1f}시간 전",
+                    "저장한 문항 수가 다음 점검에서 늘었는지 비교" if saving else
                     "노드가 작업보다 먼저 꺼져 처음부터 되풀이하는지, 로그가 멈췄는지 확인(MONITOR.md 4절 2번)")
             elif before >= 8 and n6 < SLOW_RATIO * before / 4:
                 old_nodes = prev.get("nodes") if prev else None
@@ -502,6 +524,8 @@ def change(key, r, rows):
             t = f"{word}({ago(NOW - x['at'])} 전) 대비 실험 {r['box']['done'] - y['done']:+,}"
             if r.get("prep") and y.get("prep") is not None:
                 t += f", 준비 {r['prep'][0] - y['prep']:+,}"
+            if r.get("saved") is not None and y.get("saved") is not None:
+                t += f", 저장한 문항 {r['saved'] - y['saved']:+,}"
             parts.append(t)
     return "; ".join(parts) or "비교할 이전 점검 없음"
 
@@ -572,7 +596,7 @@ def main():
         for r in results:
             b = r.get("box") or {}
             rec[r["key"]] = {"level": r["level"], "done": b.get("done"), "total": b.get("total"), "running": b.get("running"),
-                             "failed": b.get("failed"), "prep": r["prep"][0] if r.get("prep") else None, "nodes": r.get("nodes"),
+                             "failed": b.get("failed"), "prep": r["prep"][0] if r.get("prep") else None, "nodes": r.get("nodes"), "saved": r.get("saved"),
                              "rules": [f[1] for f in r["findings"]]}
         try:
             with open(where / "history.jsonl", "a") as fh:
