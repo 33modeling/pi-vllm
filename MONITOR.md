@@ -26,8 +26,8 @@ python3 monitor.py        # 이 폴더(pi-vllm)에서. 1~5분 걸릴 수 있다
 
 1. `python3 monitor.py` 를 실행한다.
 2. `한눈에` 세 줄에서 등급을 본다: `정상`, `주의`, `문제`, `확인 못 함`.
-3. `문제` 와 `확인 못 함` 은 3절에서 규칙 번호를 찾고 4절대로 근거를 모은다. `주의` 는 화면의 근거와 할 일만 따른다.
-4. 5절의 형식으로 보고한다.
+3. `문제` 와 `확인 못 함` 은 3절에서 규칙 번호를 찾고 4절과 5절대로 근거를 모은다. `주의` 는 화면의 근거와 할 일만 따른다.
+4. 6절의 형식으로 보고한다.
 5. 다음 점검은 30분 뒤에 한다. 점검 기록은 자동으로 남고, 다음 점검이 그 기록과 비교한다.
 
 숫자 읽는 법:
@@ -120,20 +120,194 @@ python3 monitor.py        # 이 폴더(pi-vllm)에서. 1~5분 걸릴 수 있다
 | OPD | `ls -t /group-volume/<계정>/opd-grid/logs/queue-*.log \| head -3` | `/group-volume/<계정>/opd-grid/runs-grid/.failures/` |
 | SFT-Diffusion | `ls -t /group-volume/<계정>/sft-diffusion-rl/logs/queue-*.log \| head -3` | `/group-volume/<계정>/sft-diffusion-rl/runs/.failures/` |
 
-로그에서 찾을 줄:
+로그의 각 줄이 무슨 뜻이고 어떤 오류가 어떤 원인인지는 5절에 코드별로 적혀 있다.
 
-| 실험 | 줄 | 뜻 |
+## 5. 코드별 분석 절차
+
+공통 준비. `<계정>` 은 점검 화면의 `기록:` 경로에 있는 이름이다. 새 셸마다 다시 친다.
+
+```bash
+G=/group-volume/<계정>
+```
+
+분석은 항상 이 순서로 한다: **① 어떤 작업인가 → ② 몇 번 시작했나 → ③ 마지막 시도는 어떻게 끝났나 → ④ 진행이 쌓이나 → ⑤ 오류의 첫 원인은 어디인가 → ⑥ 다른 노드에서도 같은가**. 여섯 개의 답을 보고에 적는다. 못 한 것은 "확인 안 됨"이라고 적는다.
+
+명령이 `그런 파일이 없음` 을 내도 고장은 아니다. 작업 종류마다 남기는 파일이 다르고(`latest.json` 은 학습, `partial.jsonl` 은 생성), 끝난 생성 작업은 `partial.jsonl` 을 지운다.
+
+### 5-1. switch V9 (offpolicy-misranking)
+
+**구조.** 노드 하나가 GPU 4장으로 작업 하나를 한다. 작업은 세 종류다: 학습(update 275 까지), 평가(문항마다 응답 생성 후 채점), 측정. 앞 단계부터 순서대로 잡는다. X20 은 다른 할 일이 없을 때 도는 뒤쪽 단계다.
+
+```bash
+V=$G/offpolicy-misranking/v9
+# ① 지금 도는 작업, 노드, 로그 경로
+tail -n +1 $V/.state/running/*.json
+# ② 작업 하나를 시작한 기록 (시각, 노드). T 에 작업 이름을 넣는다
+T=x20eval.56ae96a58c75
+grep -h "task=$T" $V/logs/worker-*.log | sort
+# ③ 마지막 시도의 로그와 그 로그가 멈춘 시각
+L=$(ls -t $(grep -l "task=$T" $V/logs/worker-*.log) | head -1); echo $L; stat -c %y $L
+grep -n "stage=\|FAILED\|INTERRUPTED\|busy on\|stopped by" $L | tail -n 15
+# ④ 진행
+grep -n "PROGRESS\|question .* of\|evaluation resumes\|resumes from saved update" $L | tail -n 10
+wc -l $V/*/evaluations/partial/*/rank*.jsonl | tail -n 1
+# ⑤ 실패 기록의 마지막 오류와 로그의 첫 오류
+python3 -m json.tool $V/.state/failures/$T.json | tail -n 30
+grep -n "Traceback\|Error" $L | head -n 10
+# 단계 전체의 오류(작업을 만들지도 못한 경우)
+tail -n 5 $V/.state/stage-failures.jsonl
+```
+
+로그 읽는 법:
+
+| 로그 줄 | 뜻 | 다음에 볼 것 |
 |---|---|---|
-| switch V9 | `stage=x20 cohort=qwen_mbpp task=...` | 작업 시작. 같은 task 가 여러 로그에 있으면 되풀이 |
-| switch V9 | `evaluation saves every finished question` | 문항마다 저장하는 새 코드로 돌고 있음. X20 작업 시작 뒤에 이 줄이 없으면 옛 코드 |
-| switch V9 | `evaluation resumes: rank 0 reuses N of M` | 앞에서 끝낸 N 문항을 이어받음 |
-| switch V9 | `question N of M`, `PROGRESS ... records=N` | 진행 숫자. 늘면 진행 중 |
-| switch V9 | `busy on another node or interrupted (resumable)` | 다른 노드가 하고 있거나 중단됨. 오류가 아님 |
-| switch V9 | `FAILED rc=` | 실패. 그 위쪽의 첫 `Traceback` 을 읽는다 |
-| OPD, SFT-Diffusion | `start <작업>`, `done  <작업>` | 시작, 완료 |
-| OPD, SFT-Diffusion | `FAIL  <작업>` | 실패. 오류 문구가 같은 줄에 있다 |
+| `[v9] <시각> <노드> stage=x20 cohort=qwen_mbpp task=...` | 작업 시작 | 이 줄과 로그가 멈춘 시각의 차이가 그 시도의 길이다 |
+| `model+LoRA ready; starting evaluate run` | 모델을 다 올림 | 이 줄이 없으면 올리는 중이거나 거기서 막힘 |
+| `V9 child: evaluation saves every finished question` | 문항마다 저장하는 새 코드(`06c3e2d` 이후) | X20 시작 뒤에 이 줄이 없으면 옛 코드다 |
+| `V9 evaluation resumes: rank 0 reuses N of M` | 앞 시도의 N 문항을 이어받음 | N 이 시도마다 커지는지 |
+| `PROGRESS ... records=N`, `question N of M` | 진행 숫자. 1분마다, 5문항마다 | 30분 간격으로 두 번 읽어 비교 |
+| `resumes from saved update N` | 학습이 N 부터 이어짐 | N 이 시도마다 커지는지. 같으면 저장 전에 계속 죽는 것 |
+| `INTERRUPTED`, `stopped by signal`, 종료 코드 75 | 밖에서 멈춤(노드 회수). **실패로 세지 않는다** | 실패 수가 0이어도 되풀이할 수 있다. ②의 줄 수를 본다 |
+| `busy on another node or interrupted (resumable)` | 다른 노드가 하고 있거나 방금 중단됨 | 오류가 아니다 |
+| `V8 CUDA out of memory on <문항>; freed cache, retrying once` | 메모리 부족을 한 번 스스로 넘김 | 뒤에 `FAILED` 가 없으면 정상 |
+| `FAILED rc=<n>` | 진짜 실패 | 이 줄 **위쪽**의 첫 `Traceback` |
+| 로그가 오류 없이 끊김 | 노드가 갑자기 사라짐 | 같은 작업의 다음 시작 줄 |
 
-## 5. 보고
+오류에서 원인으로:
+
+| 오류 | 원인 | 판단과 보고 |
+|---|---|---|
+| `ZeroDivisionError` (X12, MATH) | 문항이 없는 평가 | 이미 고친 버그(`67d9ede`). 그 코드가 적용됐는지만 확인 |
+| `measurement rows do not cover the candidate pool` | 측정 중간에 죽어 일부만 저장된 묶음을 끝난 것으로 봄 | 이미 고친 버그(`67d9ede`). 적용 뒤에도 나면 새 버그 |
+| `config hash changed` | 도는 도중 설정이나 코드가 바뀜 | 사람 확인. 파일을 고치지 않는다 |
+| `was evaluated with verifier ... refusing to reuse` | 노드의 채점 패키지 버전이 다름 | 노드 이름과 두 버전을 보고 |
+| `snapshot holds update A, task expects B` | 저장된 모델과 작업이 안 맞음 | 작업 이름, 두 숫자를 보고 |
+| `<이름> failed on rank(s) [..]` | 여러 GPU 중 그 번호에서 먼저 실패 | 그 rank 의 오류를 찾는다 |
+| `exit code 139`, `SIGSEGV`, `SIGABRT` | 네이티브 오류로 프로세스가 죽음 | `.state/progress/<작업>/native-fault-rank-*.log` 를 읽고 첫 줄을 보고 |
+| `SIGKILL` | 노드의 메모리 부족이나 강제 종료 | 같은 노드의 다른 작업도 죽었는지 |
+| `SIGTERM` 만 있음 | 다른 rank 가 먼저 죽은 결과이거나 노드 회수 | 이것을 원인으로 적지 않는다 |
+
+**X20 판단.** Qwen X20 평가는 끝난 적이 없어 한 번에 걸리는 시간을 모른다(4.2시간은 OLMo 의 시간이다). 이렇게 가른다.
+
+| `partial` 줄 수 | 시작 횟수 | 결론 |
+|---|---|---|
+| 늘어남 | 늘어남 | 노드는 자주 꺼지지만 진행 중 |
+| 늘어남 | 그대로 | 정상, 오래 걸릴 뿐 |
+| 파일 없음 | 늘어남 | 옛 코드로 되풀이. 사람이 `git pull` 해야 한다고 보고 |
+| 파일은 있는데 1시간 넘게 그대로 | 늘어남 | 한 문항도 끝내기 전에 꺼짐. 시도의 길이와 모델 올리는 시간을 보고 |
+| 파일은 있는데 1시간 넘게 그대로 | 그대로 | 멈춤 의심. `PROGRESS` 줄과 GPU 사용률(`nvidia-smi`, 그 노드에서만)을 보고 |
+
+평가 하나의 남은 양은 `partial` 폴더 하나의 줄 수를 전체 문항 수(로그의 `of M` 을 rank 수만큼 곱한 값)와 비교한다.
+
+### 5-2. OPD (opd-multilingual)
+
+**구조.** GPU 하나나 둘이 작업 하나를 한다. 실험 하나 = 학습 + 평가 여러 개. 공용 준비 작업(`targets`, `handoff`, `start`, `select`)이 먼저 끝나야 실험이 시작한다. 작업 이름은 `방법/학생/교사/조건/언어나 과목/s시드` 이고 끝에 붙은 `/eval`, `/passk`, `/curve` 는 그 학습의 평가다.
+
+```bash
+O=$G/opd-grid; R=$O/runs-grid
+# ① 지금 도는 작업과 노드
+tail -n +1 $R/.leases/*/owner.json | grep '"task"\|"worker"\|"started"\|"beat"\|==>'
+# ② 같은 작업을 시작한 횟수가 많은 순서
+grep -h " start " $O/logs/queue-*.log | sed 's/.* start \([^ ]*\) .*/\1/' | sort | uniq -c | sort -rn | head
+# ③ 작업 하나의 기록. T 에 작업 이름을 넣는다
+T=opd/4b/14b/T-def/mgsm-ja/s97
+grep -F "$T " $O/logs/queue-*.log | tail -n 20
+# ④ 진행: 끝났으면 COMPLETE.json, 도는 중이면 progress.json, 학습의 저장 지점은 latest.json
+ls -lt $R/grid/$T/ | head; cat $R/grid/$T/progress.json; cat $R/grid/$T/latest.json
+# ⑤ 실패 기록 전체
+ls $R/.failures/; python3 -c "import json,glob;[print(d['count'],d['task'],'|',d['worker'],'|',d['error'].strip().splitlines()[-1][:200]) for d in map(lambda f:json.load(open(f)),glob.glob('$R/.failures/*.json'))]"
+# 최근 끝난 작업의 종류와 걸린 시간
+cat $R/queue-logs/*.jsonl | python3 -c "import sys,json;r=sorted((json.loads(l) for l in sys.stdin if l.strip()),key=lambda d:d['finished'])[-20:];[print(d['finished'],round(d['hours'],2),d['block'],d['task']) for d in r]"
+```
+
+| 로그 줄 | 뜻 | 다음에 볼 것 |
+|---|---|---|
+| `start <작업> (train, 1 GPU, est 0.67h)` | 시작과 예상 시간 | 예상의 2배를 넘었는지 |
+| `done  <작업> in 0.350h` | 끝남 | 없음 |
+| `FAIL  <작업> (1/2): <오류>` | 1번째 실패. 다른 일을 먼저 하고 다시 한다 | 2/2 가 되면 멈춘다 |
+| `WAIT  only N GB free` | 디스크 30 GB 미만이라 기다림. 실패 아님 | 바로 보고 |
+| `WAIT  <작업>: ... is being downloaded` | 모델을 받는 중 | 2시간 넘으면 `logs/prefetch-<노드>.log` |
+| `waiting: N task(s) running elsewhere` | 앞 작업을 기다림 | 정상 |
+| `queue idle: N unfinished task(s); M STOPPED` | 멈춘 작업 때문에 더 할 일이 없음 | 멈춘 작업의 실패 기록 |
+| `stopping this worker: N failures in a row` | 서로 다른 작업이 연달아 실패해 이 GPU 를 쉼 | 그 노드의 GPU 문제인지, 다른 노드도 같은지 |
+
+| 오류 | 원인 | 판단과 보고 |
+|---|---|---|
+| `CPU tests failed`, `recording check failed twice` | 시작 전 점검에서 막힘. 그 노드는 작업을 하나도 안 한다 | `logs/cpu-tests-<노드>.log`, `logs/v6-ready-<노드>.log` 의 `FAILED` 줄 |
+| `a model could not be fetched`, `download tries failed` | 모델 받기 실패 | 모델 이름, 노드 |
+| `downloaded revision A differs from the pinned B` | 정해 둔 모델 버전과 다름 | 사람 확인 |
+| `plan hash differs; refusing to resume` | 학습 도중 설정이나 코드가 바뀜 | 작업 이름과 코드 버전. 저장 파일을 지우지 않는다 |
+| `sha256 differs from the recorded value` | 저장된 파일이 기록과 다름 | 사람 확인 |
+| `lease taken over by another worker` | 노드가 15분 넘게 응답이 없어 다른 노드가 가져감 | 되풀이되면 노드나 파일 시스템 문제 |
+| `is not complete` | 앞 작업의 결과가 없음 | 앞 작업의 상태 |
+| `nonfinite gradient` | 학습 값 이상 | 시드와 조건을 보고. 원인을 단정하지 않는다 |
+
+**느려졌을 때(W1)** 순서대로 가른다: 일하는 노드 수가 줄었나 → 남은 작업이 긴 종류인가(`최근 끝난 작업` 의 시간과 종류를 하루 전과 비교) → GPU 2장이 필요한 작업만 남았는데 그런 워커가 없나(status 에 `need 2 GPUs`) → 앞 작업을 기다리나(`--full` 의 `waiting for an earlier step`).
+
+**X20 과 같은 문제가 생길 수 있는 작업.** 학습은 16 step 마다 저장하고 이어 한다. 평가는 다 끝나야 저장하므로 중간에 꺼지면 처음부터 다시 한다. 대부분 짧아 문제가 없지만, 생각 모드 평가(이름에 `+think` 가 있는 `start+think`, `.../eval`, `.../curve`)는 예상이 최대 4.8시간이다. 이 작업의 시작 횟수가 3번을 넘고 `done` 이 없으면 "중간 저장이 없는 평가가 되풀이됨"이라고 보고한다.
+
+### 5-3. SFT-Diffusion (sft-diffusion-rl)
+
+**구조.** GPU 하나가 작업 하나를 한다. 순서는 대략 이렇다: 생성 모델 학습(`gen-sft`) → 시험 생성과 판정(`pilot`) → 풀이 대량 생성(`gen/ar`, `gen/diffusion`, 1,990개) → 선택(`select`) → 학생 모델 SFT(`sft`) → RL(`grpo`) → 평가와 판정(`judge`, `track`). `select` 까지가 준비 작업이고, 실험 수는 RL 과 평가까지 끝나야 는다. 이름의 `v03/` ~ `v06/` 는 나중에 더한 실험이다.
+
+```bash
+S=$G/sft-diffusion-rl; R=$S/runs
+# ① 지금 도는 작업과 노드
+tail -n +1 $R/.leases/*/owner.json | grep '"task"\|"worker"\|"started"\|"beat"\|==>'
+# ② 같은 작업을 시작한 횟수가 많은 순서
+grep -h " start " $S/logs/queue-*.log | sed 's/.* start \([^ ]*\) .*/\1/' | sort | uniq -c | sort -rn | head
+# ③ 작업 하나의 기록. T 에 작업 이름을 넣는다
+T=gen/diffusion/math/g1/shard466
+grep -F "$T " $S/logs/queue-*.log | tail -n 20
+# ④ 진행. 생성 작업은 partial.jsonl 의 줄 수가 만든 풀이 수다
+cat $R/sdrl/$T/progress.json; wc -l $R/sdrl/$T/partial.jsonl; cat $R/sdrl/$T/latest.json
+# ⑤ 실패 기록 전체
+python3 -c "import json,glob;[print(d['count'],d['task'],'|',d['worker'],'|',d['error'].strip().splitlines()[-1][:200]) for d in map(lambda f:json.load(open(f)),glob.glob('$R/.failures/*.json'))]"
+# 종류별로 끝난 작업 수
+cat $R/queue-logs/*.jsonl | python3 -c "import sys,json,collections;c=collections.Counter(json.loads(l)['block'] for l in sys.stdin if l.strip());[print(n,k) for k,n in c.most_common()]"
+```
+
+로그 줄은 OPD 와 같고 아래가 더 있다.
+
+| 로그 줄 | 뜻 | 다음에 볼 것 |
+|---|---|---|
+| `LOST  <작업>: ...` | 다른 노드가 작업을 가져감. 실패 아님 | 되풀이되면 그 노드의 응답이 늦은 것 |
+| `parked (no new tasks) until ...` | 이 워커에서 세 종류가 연달아 실패해 쉼 | 다른 워커도 같은 작업에서 실패했는지. 같으면 공통 원인(코드), 아니면 그 GPU |
+| `a shared cause, not this GPU` | GPU 검사는 통과. 코드나 공용 파일 문제 | 실패 기록의 공통 오류 |
+| `queue idle: ... STOPPED after repeated failures (N wait on them)` | 멈춘 작업 뒤에 N 개가 막힘 | 멈춘 작업 하나가 전체를 막는지 |
+
+| 오류 | 원인 | 판단과 보고 |
+|---|---|---|
+| `sequence item N: expected str instance, NoneType found` | Dream 이 낸 토큰을 글자로 못 바꿈 | 이미 고친 버그(`7f82ee5`). 적용됐는지 확인 |
+| `CUDA out of memory` (생성) | 묶음이 큼. 코드가 절반으로 줄여 다시 한다 | `7f82ee5` 이후에도 실패로 남으면 같은 GPU 를 쓰는 다른 프로세스가 있는지 |
+| `<파일>: plan hash differs; refusing to resume` | 학습 도중 설정이 바뀜 | 사람 확인 |
+| `policy hash mismatch` | 저장된 모델과 기록이 다름 | 사람 확인 |
+| `processed.json sha256 ... differs`, `near_duplicates.json is missing` | 데이터 파일이 등록한 것과 다름 | 사람 확인. 다시 만들지 않는다 |
+| `N selected ... solutions, expected K` | 고른 풀이 수가 모자람 | 문제 번호와 두 숫자 |
+
+**"실험 수가 그대로"일 때.** 준비 작업 수를 하루 전과 비교한다. 늘면 정상이다. 준비가 멈췄으면 준비 단계 줄(`generation`, `selection`, `pilot`)에서 `STOPPED` 나 `error:` 가 있는 단계를 찾는다. `waits for <단계>` 는 기다리는 쪽이므로 그 앞 단계가 원인이다.
+준비가 다 끝났는데 실험이 안 늘면 `pilot/decide` 와 `select` 의 `COMPLETE.json` 이 있는지, `sft` 와 `grpo` 작업이 시작됐는지 본다.
+
+**중간 저장.** 생성은 묶음마다 `partial.jsonl` 에, 학습은 25 step 마다 `latest.pt` 에, 판정은 `judgments.jsonl` 에 저장하고 이어 한다. 평가는 끝나야 저장한다(예상 1시간 안팎).
+
+**되풀이한 실패의 전례(12-09~12-15).** 두 버그로 작업이 멈췄는데 노드가 시작할 때마다 실패 기록이 지워져 엿새 동안 같은 작업을 다시 했다. `a9ce5db` 에서 고쳤다. 같은 오류가 날짜를 바꿔 계속 나오면 횟수가 작아도 되풀이로 보고한다.
+
+### 5-4. 분석 결과를 적는 예 (숫자와 이름은 지어낸 것)
+
+```
+분석 (switch V9, x20eval.56ae96a58c75)
+① 작업: X20 qwen_mbpp 평가
+② 시작: 31번, 노드 14곳 (worker 로그에서 셈)
+③ 마지막 시도: n07, 20:47 시작, 로그는 22:10 에 오류 없이 끊김
+④ 진행: partial 파일 없음. 새 코드의 줄(evaluation saves ...)도 없음
+⑤ 첫 오류: 없음. 실패 기록도 없음
+⑥ 다른 노드: 최근 시도 5번 모두 오류 없이 끊김
+결론: 코드 오류가 아니라 노드가 먼저 꺼져 되풀이됨(확인됨). 옛 코드로 돌고 있음(확인됨).
+사람이 할 일: offpolicy-misranking 폴더에서 git pull
+```
+
+## 6. 보고
 
 바로 보고한다: 새로 생긴 `문제` 나 `확인 못 함`, `문제` 가 풀렸을 때, 실험이 모두 끝났을 때.
 그 밖에는 30분마다 한 줄씩만 남긴다. 이미 보고한 문제는 다시 길게 쓰지 않고 `계속됨(첫 보고 시각)` 이라고 쓴다.
@@ -160,7 +334,7 @@ SFT-Diffusion: 정상 | 실험 31/170, 준비 1,468/2,423 (60.6%) | 최근 6시�
 - 확인한 사실과 추정을 나눠 쓴다. 추정에는 "추정"을 붙인다.
 - 실험 결과의 좋고 나쁨은 판단하지 않는다. status 화면은 결과가 아니다.
 
-## 6. 하지 않는 일
+## 7. 하지 않는 일
 
 - 실험 시작, 다시 시작, 정지, 프로세스 종료(`kill`)
 - `retry-failed`, `stop`, 인자 없는 `run.sh` 실행
@@ -170,7 +344,7 @@ SFT-Diffusion: 정상 | 실험 31/170, 준비 1,468/2,423 (60.6%) | 최근 6시�
 
 필요하다고 판단하면 보고의 `사람이 할 일` 에 적는다. 사람이 이 대화에서 직접 시킨 일은 그 저장소의 `AGENTS.md` 를 읽고 그 범위 안에서 한다.
 
-## 7. 이미 아는 문제
+## 8. 이미 아는 문제
 
 | 모습 | 원인 | 상태 |
 |---|---|---|
@@ -178,6 +352,7 @@ SFT-Diffusion: 정상 | 실험 31/170, 준비 1,468/2,423 (60.6%) | 최근 6시�
 | switch V9 X12 MATH 65개가 `ZeroDivisionError` 로 실패 | 해당 문항이 없는 평가를 0 으로 나눴다 | 코드 `67d9ede`, `c679f89` 에서 고침. 적용된 뒤에도 같은 오류가 나면 새 문제로 보고 |
 | switch V9 X15 1개 멈춤 | 확인 안 됨 | 실패 기록의 오류 문구를 찾아 보고 |
 | SFT-Diffusion 실험 수가 하루 가까이 그대로 | 준비 작업(데이터 생성)이 먼저 돈다 | 정상. 준비 작업 수로 판단 |
+| OPD 생각 모드 평가(`+think`)가 되풀이될 수 있음 | 예상 최대 4.8시간인데 중간 저장이 없음(코드에서 확인, 실제 발생은 확인 안 됨) | 시작 횟수를 지켜봄 |
 | OPD 완료 속도가 크게 떨어짐 (12-16) | 같은 시간에 노드가 24~36개에서 15~18개로 줄었다. 긴 작업만 남았는지는 확인 안 됨 | 완료가 이어지면 주의로만 둔다 |
 
 코드가 적용됐는지는 코드 폴더에서 확인한다: `git merge-base --is-ancestor 06c3e2d HEAD && echo 적용됨`.
