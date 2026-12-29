@@ -47,3 +47,22 @@ python3 -m py_compile model_ok.py
 2. 커밋하고 push한 뒤 `git ls-remote origin HEAD`가 내 커밋과 같은지 확인했다.
 3. 보고에 바뀐 점, 실행한 명령과 결과, 하지 못한 확인을 적었다.
 <!-- repo-navigation:end -->
+
+<!-- local-model:begin -->
+## 로컬 모델에 맡겨 볼 일
+
+새 PC에서 Muse Glimmer 30B나 Qwen4-35B-A3B 같은 로컬 모델로 작업할 때 이 목록에서 고른다. 두 모델은 글과 이미지를 읽고 글만 쓴다. 이 저장소에서 돌려 본 기록은 아직 없으니(2026-12-29) 한 번에 한 가지만 맡기고, 위 규칙과 검사로 결과를 확인한다.
+
+- `monitor.py`의 `parse_status`에 잘린 화면과 빈 출력을 넣는 시험 작성
+- `run_vllm.sh`의 `need_tp`가 가중치 크기별로 고르는 GPU 수 점검
+- `model_ok.py`에서 모델 설정 파일이 없거나 깨졌을 때의 종료 값과 안내문 보완
+- `common.sh`의 모델 이름 찾기에서 이름이 겹칠 때의 처리 점검
+- `README.md`의 GPU 나눠 쓰기 설명과 `settings.env`의 항목 대조
+- `pi`를 로컬 모델 주소에 연결해 저장소 파일 읽기와 한 줄 수정 시험
+
+로컬 모델만으로 안 되는 일:
+
+- H100 노드에서 모델 실행과 메모리 확인
+- GPU 학습과 결과 해석
+- 진행 중인 작업의 시작·정지 판단
+<!-- local-model:end -->
