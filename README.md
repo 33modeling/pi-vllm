@@ -58,7 +58,7 @@ git clone https://github.com/33modeling/pi-vllm && cd pi-vllm
 
 ## 실험 점검 (pi 에게 맡기기)
 
-`python3 monitor.py` 한 번으로 switch V9, OPD, SFT-Diffusion 세 실험의 진행과 문제를 함께 본다. 실험 쪽은 읽기만 한다.
+`python3 monitor.py` 한 번으로 switch V9, OPD, SFT-Diffusion 세 실험의 진행과 문제를 함께 본다. 에이전트는 [점검 지침](MONITOR.md#2-한-번-점검하는-순서)에 따라 코드 저장소를 갱신하고 신규 승인 노드가 사용한 커밋을 확인한다.
 판정 규칙, 원인 찾는 순서, 보고 형식은 [MONITOR.md](MONITOR.md) 에 있다. pi 에게는 이렇게 시킨다: `MONITOR.md 읽고 그대로 30분마다 점검해`.
 점검 기록은 `$STORE/monitor/` 에 쌓인다.
 

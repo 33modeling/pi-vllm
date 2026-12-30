@@ -490,7 +490,7 @@ def judge(spec, repo, work, root, prev):
         if other:
             add(WARN, "W5", "다른 버전의 코드로 도는 노드가 있음(이 폴더는 " + here + ")",
                 "; ".join(f"{c}: {', '.join(sorted(map(str, h)))[:120]}" for c, h in other.items()),
-                "어느 노드인지 보고. 고친 코드가 적용되려면 그 노드를 다시 시작해야 함")
+                "노드별 시작 시각과 커밋을 보고. 신규 승인 노드에서 적용 확인(MONITOR.md 2절)")
         try:
             free = shutil.disk_usage(work).free / 1e9
             r["facts"].append(f"디스크 여유 {free:,.0f} GB")
@@ -507,7 +507,7 @@ def judge(spec, repo, work, root, prev):
         if rc1 == 0 and rc2 == 0 and remote.split():
             if remote.split()[0] != local.strip():
                 add(WARN, "W8", f"GitHub 에 다른 코드가 있음(이 폴더 {local[:7]}, GitHub {remote[:7]})", str(repo),
-                    "보고만. git pull 과 다시 시작은 사람이 결정")
+                    "코드 저장소에서 git pull --ff-only 후 신규 승인 노드의 시작 커밋 확인(MONITOR.md 2절)")
             else:
                 r["facts"].append(f"코드 {local[:7]} = GitHub 최신")
         else:
