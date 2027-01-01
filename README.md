@@ -5,29 +5,29 @@
 인터넷이 없는 GPU 노드에서 vLLM으로 모델을 올리고 pi 코딩 에이전트를 연결하는 스크립트 묶음입니다.
 
 <!-- code-structure:begin -->
-## 코드 구조
+## 아키텍처
 
 [**데이터 흐름 · 변경 영향 · 테스트 · 유지보수 보기 →**](./docs/code-atlas.md)
 
-![pi-vllm · 코드 구조](./docs/code-structure.svg)
+![pi-vllm · 아키텍처](./docs/code-structure.svg)
 
-[원본 SVG](./docs/code-structure.svg) · [분석 기준 `e19f5cf31e`](https://github.com/33modeling/pi-vllm/tree/e19f5cf31e3cbd4febf5087afcf3098942621302)
+[원본 SVG](./docs/code-structure.svg) · [분석 기준 `33d07ca3d0`](https://github.com/33modeling/pi-vllm/tree/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8)
 
 <details>
 <summary>그림에 표시한 경로와 근거</summary>
 
-- [`train.py:159`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L159) · [`main`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L159)
-  - [L174](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L174) 호출식 → [`load`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L20)
-  - [L175](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L175) 호출식 → [`run_key`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L102)
-  - [L175](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L175) 호출식 → [`data_sig`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L108)
-- [`monitor.py:568`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L568) · [`render`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L568)
-  - [L569](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L569) 호출식 → [`kst`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L63)
-  - [L590](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L590) 호출식 → [`change`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L549)
-  - [L601](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L601) 호출식 → [`ago`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/monitor.py#L67)
-- [`train.py:262`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L262) · [`evaluate`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L262)
-  - [L268](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L268) 호출식 → [`micro`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L82)
-  - [L269](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L269) 호출식 → [`gen_batch`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L254)
-  - [L272](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L272) 호출식 → [`is_oom`](https://github.com/33modeling/pi-vllm/blob/e19f5cf31e3cbd4febf5087afcf3098942621302/train.py#L209)
+- [`train.py:159`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L159) · [`main`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L159)
+  - [L174](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L174) 호출식 → [`load`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L20)
+  - [L175](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L175) 호출식 → [`run_key`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L102)
+  - [L175](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L175) 호출식 → [`data_sig`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L108)
+- [`monitor.py:568`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L568) · [`render`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L568)
+  - [L569](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L569) 호출식 → [`kst`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L63)
+  - [L590](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L590) 호출식 → [`change`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L549)
+  - [L601](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L601) 호출식 → [`ago`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/monitor.py#L67)
+- [`train.py:262`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L262) · [`evaluate`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L262)
+  - [L268](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L268) 호출식 → [`micro`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L82)
+  - [L269](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L269) 호출식 → [`gen_batch`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L254)
+  - [L272](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L272) 호출식 → [`is_oom`](https://github.com/33modeling/pi-vllm/blob/33d07ca3d0c8849049a5218fbb65fdc6c0d89fe8/train.py#L209)
 
 [AGENTS.md](./AGENTS.md)
 

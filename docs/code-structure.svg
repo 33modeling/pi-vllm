@@ -1,85 +1,120 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 766" width="940" height="766" role="img" aria-labelledby="title description">
-<title id="title">pi-vllm · 코드 구조</title>
-<desc id="description">main · render · evaluate</desc>
-<rect width="940" height="766" rx="12" fill="#f5f8fa"/>
-<path d="M24 69H916" stroke="#b8cbd4"/>
-<text x="25" y="42" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="23" font-weight="700" text-anchor="start" fill="#0f2e41">pi-vllm</text>
-<text x="915" y="41" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="500" text-anchor="end" fill="#3c5869">Git  /  e19f5cf31e</text>
-<rect x="24" y="150" width="342" height="56" rx="7" fill="#0d5357" stroke="#0d5357"/>
-<text x="38" y="173" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">main()</text>
-<text x="38" y="195" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">train.py</text>
-<text x="354" y="174" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">FN</text>
-<path d="M366 178 H397 M397 112 V244" stroke="#0b7774" stroke-width="2" fill="none"/>
-<circle cx="397" cy="178" r="3.5" fill="#0b7774"/>
-<path d="M397 112H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 107l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="103" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="84" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="107" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">load()</text>
-<text x="540" y="129" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">train.py</text>
-<text x="904" y="108" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M397 178H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 173l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="169" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="150" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="173" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">run_key()</text>
-<text x="540" y="195" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">train.py</text>
-<text x="904" y="174" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M397 244H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 239l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="235" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="216" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="239" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">data_sig()</text>
-<text x="540" y="261" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">train.py</text>
-<text x="904" y="240" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M24 286H916" stroke="#cedae0" stroke-dasharray="3 5"/>
-<rect x="24" y="366" width="342" height="56" rx="7" fill="#0d5357" stroke="#0d5357"/>
-<text x="38" y="389" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">render()</text>
-<text x="38" y="411" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">monitor.py</text>
-<text x="354" y="390" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">FN</text>
-<path d="M366 394 H397 M397 328 V460" stroke="#0b7774" stroke-width="2" fill="none"/>
-<circle cx="397" cy="394" r="3.5" fill="#0b7774"/>
-<path d="M397 328H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 323l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="319" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="300" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="323" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">kst()</text>
-<text x="540" y="345" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">monitor.py</text>
-<text x="904" y="324" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M397 394H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 389l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="385" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="366" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="389" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">change()</text>
-<text x="540" y="411" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">monitor.py</text>
-<text x="904" y="390" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M397 460H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 455l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="451" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="432" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="455" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">ago()</text>
-<text x="540" y="477" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">monitor.py</text>
-<text x="904" y="456" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M24 502H916" stroke="#cedae0" stroke-dasharray="3 5"/>
-<rect x="24" y="582" width="342" height="56" rx="7" fill="#0d5357" stroke="#0d5357"/>
-<text x="38" y="605" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">evaluate()</text>
-<text x="38" y="627" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">train.py</text>
-<text x="354" y="606" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">FN</text>
-<path d="M366 610 H397 M397 544 V676" stroke="#0b7774" stroke-width="2" fill="none"/>
-<circle cx="397" cy="610" r="3.5" fill="#0b7774"/>
-<path d="M397 544H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 539l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="535" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="516" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="539" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">micro()</text>
-<text x="540" y="561" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">train.py</text>
-<text x="904" y="540" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M397 610H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 605l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="601" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="582" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="605" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">gen_batch()</text>
-<text x="540" y="627" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">train.py</text>
-<text x="904" y="606" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M397 676H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 671l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="667" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">호출식</text>
-<rect x="526" y="648" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="671" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">is_oom()</text>
-<text x="540" y="693" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">train.py</text>
-<text x="904" y="672" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">FN</text>
-<path d="M24 718H916" stroke="#b8cbd4"/>
-<text x="24" y="747" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#3e5968">주요 경로 발췌  ·  화살표는 각 행에 적힌 관계를 나타냅니다.</text>
-<text x="915" y="747" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="500" text-anchor="end" fill="#3e5968">33modeling</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="787" viewBox="0 0 960 787" role="img" aria-labelledby="title desc">
+<title id="title">pi-vllm · 함수 호출 관계</title>
+<desc id="desc">main() 호출 · L174 → load() | main() 호출 · L175 → run_key() | main() 호출 · L175 → data_sig() | render() 호출 · L569 → kst() | render() 호출 · L590 → change() | render() 호출 · L601 → ago() | evaluate() 호출 · L268 → micro() | evaluate() 호출 · L269 → gen_batch() | evaluate() 호출 · L272 → is_oom()</desc>
+<rect width="960" height="787" fill="#f7fafc"/>
+<text x="25" y="104" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#112b41">함수 호출</text>
+<text x="934" y="104" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="400" text-anchor="end" fill="#435d70">train.py   /   monitor.py</text>
+<g><title>train.py · main</title>
+<rect x="24" y="120" width="446" height="71" rx="10" fill="#63449b" stroke="#63449b"/>
+<text x="39" y="148" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">main()</text>
+<text x="39" y="172" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">train.py:159</text>
+</g>
+<path d="M37 191V251H53" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M49 246l7 5-7 5Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>train.py · load</title>
+<rect x="58" y="206" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="58" y="216" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="73" y="228" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L174</text>
+<text x="457" y="228" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="73" y="256" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">load()</text>
+<text x="73" y="280" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">train.py:20</text>
+</g>
+<path d="M37 251V352H53" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M49 347l7 5-7 5Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>train.py · run_key</title>
+<rect x="58" y="307" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="58" y="317" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="73" y="329" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L175</text>
+<text x="457" y="329" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="73" y="357" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">run_key()</text>
+<text x="73" y="381" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">train.py:102</text>
+</g>
+<path d="M37 352V453H53" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M49 448l7 5-7 5Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>train.py · data_sig</title>
+<rect x="58" y="408" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="58" y="418" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="73" y="430" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L175</text>
+<text x="457" y="430" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="73" y="458" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">data_sig()</text>
+<text x="73" y="482" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">train.py:108</text>
+</g>
+<g><title>monitor.py · render</title>
+<rect x="490" y="120" width="446" height="71" rx="10" fill="#63449b" stroke="#63449b"/>
+<text x="505" y="148" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">render()</text>
+<text x="505" y="172" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">monitor.py:568</text>
+</g>
+<path d="M503 191V251H519" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M515 246l7 5-7 5Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>monitor.py · kst</title>
+<rect x="524" y="206" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="524" y="216" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="539" y="228" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L569</text>
+<text x="923" y="228" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="539" y="256" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">kst()</text>
+<text x="539" y="280" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">monitor.py:63</text>
+</g>
+<path d="M503 251V352H519" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M515 347l7 5-7 5Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>monitor.py · change</title>
+<rect x="524" y="307" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="524" y="317" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="539" y="329" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L590</text>
+<text x="923" y="329" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="539" y="357" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">change()</text>
+<text x="539" y="381" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">monitor.py:549</text>
+</g>
+<path d="M503 352V453H519" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M515 448l7 5-7 5Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>monitor.py · ago</title>
+<rect x="524" y="408" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="524" y="418" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="539" y="430" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L601</text>
+<text x="923" y="430" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="539" y="458" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">ago()</text>
+<text x="539" y="482" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">monitor.py:67</text>
+</g>
+<path d="M24 510H936" fill="none" stroke="#c7d6e0" stroke-width="1" stroke-linejoin="round"/>
+<text x="25" y="540" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#112b41">함수 호출</text>
+<text x="934" y="540" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="400" text-anchor="end" fill="#435d70">train.py</text>
+<g><title>train.py · evaluate</title>
+<rect x="215" y="556" width="530" height="71" rx="10" fill="#63449b" stroke="#63449b"/>
+<text x="230" y="584" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">evaluate()</text>
+<text x="230" y="608" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">train.py:262</text>
+</g>
+<path d="M480 627V644H172V656" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M167 654l5 8 5-8Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>train.py · micro</title>
+<rect x="24" y="664" width="296" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="24" y="674" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="39" y="686" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L268</text>
+<text x="307" y="686" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="39" y="714" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">micro()</text>
+<text x="39" y="738" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">train.py:82</text>
+</g>
+<path d="M480 627V644H480V656" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M475 654l5 8 5-8Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>train.py · gen_batch</title>
+<rect x="332" y="664" width="296" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="332" y="674" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="347" y="686" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L269</text>
+<text x="615" y="686" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="347" y="714" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">gen_batch()</text>
+<text x="347" y="738" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">train.py:254</text>
+</g>
+<path d="M480 627V644H788V656" fill="none" stroke="#63449b" stroke-width="2" stroke-linejoin="round"/>
+<path d="M783 654l5 8 5-8Z" fill="#63449b" stroke="#63449b" stroke-width="1" stroke-linejoin="round"/>
+<g><title>train.py · is_oom</title>
+<rect x="640" y="664" width="296" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="640" y="674" width="4" height="70" rx="2" fill="#63449b" stroke="none"/>
+<text x="655" y="686" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#63449b">호출 · L272</text>
+<text x="923" y="686" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">FN</text>
+<text x="655" y="714" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">is_oom()</text>
+<text x="655" y="738" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">train.py:209</text>
+</g>
+<rect x="0" y="0" width="960" height="67" rx="0" fill="#112b41" stroke="none"/>
+<rect x="23" y="19" width="5" height="29" rx="2" fill="#4bd6c7" stroke="none"/>
+<text x="42" y="42" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="23" font-weight="700" text-anchor="start" fill="#ffffff">pi-vllm</text>
+<text x="935" y="41" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="19" font-weight="700" text-anchor="end" fill="#ddf7f4">함수 호출 관계</text>
+<path d="M24 772H936" fill="none" stroke="#c7d6e0" stroke-width="1" stroke-linejoin="round"/>
 </svg>
